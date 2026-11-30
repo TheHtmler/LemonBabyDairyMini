@@ -1,3 +1,4 @@
+<page-meta page-style="{{selectedReference ? 'overflow: hidden;' : ''}}" />
 <view wx:if="{{!referenceOpen}}" class="amino-page {{!readOnly && !loading && !loadError ? 'with-save-bar' : ''}}">
   <view class="card state" wx:if="{{loading}}">正在读取氨基酸资料…</view>
   <view class="card state" wx:elif="{{loadError}}">
@@ -48,7 +49,7 @@
       </view>
     </view>
     <view wx:if="{{sourceName}}" class="source-block">
-      <text class="hint">参考来源 · {{sourceName}}{{sourceRecordId ? ' · 样品 ' + sourceRecordId : ''}}</text>
+      <text class="hint">参考来源 · {{sourceName}}{{sourceRecordId ? ' · 样品 ' + sourceRecordId : ''}}{{sourceUserConfirmed ? ' · 用户选用' : ''}}</text>
       <button wx:if="{{sourceUrl}}" class="button text-link" data-url="{{sourceUrl}}" bindtap="copySource">复制来源链接</button>
     </view>
     <view wx:if="{{!readOnly}}" class="save-bar">
@@ -58,80 +59,65 @@
   </view>
 </view>
 
-<view wx:else class="amino-page">
+<view wx:else class="amino-page" aria-hidden="{{!!selectedReference}}">
   <view class="card">
     <view class="reference-heading">
-      <text class="title">{{selectedReference ? '参考值预览' : '搜索参考值'}}</text>
-      <button wx:if="{{selectedReference}}" class="button search-link" bindtap="backToReferenceResults" disabled="{{saving}}">返回结果</button>
-      <button wx:else class="button search-link" bindtap="closeReferenceSearch">返回手填</button>
+      <text class="title">搜索参考值</text>
+      <button class="button search-link" bindtap="closeReferenceSearch">返回手填</button>
     </view>
-    <view wx:if="{{!selectedReference}}" class="reference-search">
+    <view class="reference-search">
       <input class="reference-input" value="{{referenceQuery}}" maxlength="80" confirm-type="search"
         confirm-hold="{{false}}" placeholder="食物名或生熟状态" aria-label="参考食物名称"
         bindinput="onReferenceQueryInput" bindconfirm="searchReferences" />
       <button class="button secondary reference-submit" bindtap="searchReferences"
         loading="{{referenceBusy}}" disabled="{{referenceBusy || !referenceQuery}}">搜索</button>
     </view>
+    <view class="reference-source-guide">
+      <text>USDA：美国农业部</text>
+      <text>TFDA：台湾食品药物管理署</text>
+    </view>
     <view class="reference-content">
-      <view wx:if="{{selectedReference}}">
-        <text class="reference-name preview-name">{{selectedReference.displayName || selectedReference.name}}</text>
-        <text class="hint reference-origin">{{selectedReference.stateLabel}} · {{selectedReference.dataset}}</text>
-        <text class="hint reference-origin">每 100 g 含量（mg）{{selectedReference.profile.source.recordId ? ' · 样品 ' + selectedReference.profile.source.recordId : ''}}</text>
-        <text class="hint reference-origin" wx:if="{{selectedReference.description}}">{{selectedReference.description}}</text>
-        <block wx:if="{{selectedReference.canApply || selectedReference.preparationToConfirm}}">
-          <text wx:if="{{selectedReference.preparationToConfirm}}" class="hint reference-origin">
-            仅在你用{{selectedReference.preparationToConfirm === 'raw' ? '生重' : '熟重'}}记录「{{name}}」时使用。保存后，这项个人食物会沿用此口径，其他做法请另建食物。
-          </text>
-          <text wx:else class="hint reference-origin">高匹配 · 食物身份和计量口径一致，已核对可用的成分数据。</text>
-          <text class="hint reference-origin">保留已手填的数值。{{supplementDate ? '保存后补算 ' + supplementDate + ' 的摄入量。' : '参考值将保存到「' + name + '」的氨基酸资料。'}}</text>
-          <button class="button primary action" loading="{{saving}}" disabled="{{saving}}" bindtap="confirmReference">
-            {{selectedReference.preparationToConfirm === 'raw' ? '确认生重并使用' : selectedReference.preparationToConfirm === 'cooked' ? '确认熟重并使用' : supplementDate ? '使用并补算当天' : '使用并保存'}}
-          </button>
-        </block>
-        <block wx:else>
-          <text class="hint reference-origin">仅供查看。{{selectedReference.matchReason || '这条参考未通过高匹配校验。'}}</text>
-          <button class="button secondary action" bindtap="closeReferenceSearch">返回手填</button>
-        </block>
-        <text wx:if="{{referenceError}}" class="error" role="alert">{{referenceError}}</text>
-        <view class="fields">
-          <view class="field" wx:for="{{fields}}" wx:key="key">
-            <text class="field-label">{{item.label}}<text wx:if="{{item.mmaPa}}" class="focus-star"> ★</text></text>
-            <text class="field-value {{selectedReference.profile.values[item.key] == null ? 'muted' : ''}}">{{selectedReference.profile.values[item.key] == null ? '无数据' : selectedReference.profile.values[item.key]}}</text>
-          </view>
-        </view>
-        <button wx:if="{{selectedReference.profile.source.url}}" class="button text-link"
-          data-url="{{selectedReference.profile.source.url}}" bindtap="copySource">复制来源链接</button>
-      </view>
-      <text wx:elif="{{referenceBusy}}" class="reference-message">正在查找参考值…</text>
-      <text wx:elif="{{referenceError}}" class="error" role="alert">{{referenceError}}</text>
-      <block wx:elif="{{applicableReferences.length || reviewReferences.length}}">
-        <text wx:if="{{applicableReferences.length}}" class="reference-section">可使用的参考值</text>
-        <text wx:else class="reference-message">没有可用的高匹配结果。可换个名称搜索，或返回手填。</text>
-        <button class="button reference-option" wx:for="{{applicableReferences}}" wx:key="id" data-id="{{item.id}}"
+      <text wx:if="{{referenceBusy}}" class="reference-message">正在查找参考值…</text>
+      <text wx:elif="{{referenceError && !selectedReference}}" class="error" role="alert">{{referenceError}}</text>
+      <block wx:elif="{{referenceMatches.length}}">
+        <button class="button reference-option" wx:for="{{referenceMatches}}" wx:key="id" data-id="{{item.id}}"
           hover-class="reference-option-pressed" bindtap="previewReference">
           <view class="reference-item">
             <text class="reference-name">{{item.displayName || item.name}}</text>
-            <text class="hint reference-origin">{{item.stateLabel}} · {{item.dataset}} · {{item.canApply ? '高匹配' : '待确认生熟'}}</text>
+            <text class="hint reference-origin">{{item.stateLabel}} · {{item.dataset}}{{item.canApply ? ' · 高匹配' : ''}}</text>
           </view>
-          <text class="reference-choice reference-choice-eligible">{{item.canApply ? '选择使用' : '确认后使用'}}</text>
+          <text class="reference-choice">查看</text>
         </button>
-        <button wx:if="{{reviewReferences.length}}" class="button review-toggle" aria-expanded="{{showReviewReferences}}" bindtap="toggleReviewReferences">
-          <text>仅供查看 · {{reviewReferences.length}}</text><text>{{showReviewReferences ? '收起' : '展开'}}</text>
-        </button>
-        <block wx:if="{{showReviewReferences}}">
-          <button class="button reference-option" wx:for="{{reviewReferences}}" wx:key="id" data-id="{{item.id}}"
-            hover-class="reference-option-pressed" bindtap="previewReference">
-            <view class="reference-item">
-              <text class="reference-name">{{item.displayName || item.name}}</text>
-              <text class="hint reference-origin">{{item.stateLabel}} · {{item.dataset}}</text>
-              <text wx:if="{{item.matchReason}}" class="hint reference-origin">{{item.matchReason}}</text>
-            </view>
-            <text class="reference-choice">查看详情</text>
-          </button>
-        </block>
-        <text wx:if="{{referenceTotal > applicableReferences.length + reviewReferences.length}}" class="reference-message">结果较多，可加上品种或生熟状态再搜。</text>
+        <text wx:if="{{referenceTotal > referenceMatches.length}}" class="reference-message">显示最相关的 {{referenceMatches.length}} 条，共 {{referenceTotal}} 条。可加上品种或生熟状态再搜。</text>
       </block>
       <text wx:elif="{{referenceSearched}}" class="reference-message">没有找到参考资料。可换个名称搜索，或返回手填。</text>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{referenceOpen && selectedReference}}" class="reference-dialog-layer">
+  <view class="reference-dialog" aria-role="dialog" aria-modal="{{true}}" aria-label="参考值详情">
+    <view class="reference-dialog-header">参考值详情</view>
+    <scroll-view class="reference-dialog-body" scroll-y="{{true}}">
+      <text class="reference-name preview-name">{{selectedReference.displayName || selectedReference.name}}</text>
+      <text class="hint reference-origin">{{selectedReference.stateLabel}} · {{selectedReference.dataset}}{{selectedReference.profile.source.recordId ? ' · 样品 ' + selectedReference.profile.source.recordId : ''}}</text>
+      <text class="basis-title reference-amount-heading">每 100 g 食物的氨基酸含量（mg）</text>
+      <view class="fields">
+        <view class="field" wx:for="{{fields}}" wx:key="key">
+          <text class="field-label">{{item.label}}<text wx:if="{{item.mmaPa}}" class="focus-star"> ★</text></text>
+          <text class="field-value {{selectedReference.profile.values[item.key] == null ? 'muted' : ''}}">{{selectedReference.profile.values[item.key] == null ? '无数据' : selectedReference.profile.values[item.key]}}</text>
+        </view>
+      </view>
+      <text class="hint reference-origin" wx:if="{{selectedReference.description}}">{{selectedReference.description}}</text>
+      <button wx:if="{{selectedReference.profile.source.url}}" class="button text-link"
+        data-url="{{selectedReference.profile.source.url}}" bindtap="copySource">复制来源链接</button>
+    </scroll-view>
+    <view class="reference-dialog-footer">
+      <text wx:if="{{referenceError}}" class="error reference-dialog-error" role="alert">{{referenceError}}</text>
+      <view class="reference-dialog-actions">
+        <button class="button secondary" disabled="{{saving}}" bindtap="closeReferencePreview">取消</button>
+        <button class="button primary" loading="{{saving}}" disabled="{{saving}}" bindtap="confirmReference">应用参考值</button>
+      </view>
     </view>
   </view>
 </view>

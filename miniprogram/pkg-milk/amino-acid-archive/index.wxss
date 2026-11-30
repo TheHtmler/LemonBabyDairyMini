@@ -205,9 +205,14 @@ page {
 }
 
 .button.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   max-width: 100%;
   min-height: 88rpx;
+  padding: 12rpx 24rpx;
+  line-height: 1.4;
 }
 
 .save-bar {
@@ -328,23 +333,14 @@ page {
   margin-top: 16rpx;
 }
 
-.reference-section {
-  display: block;
-  margin-top: 24rpx;
+.reference-source-guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6rpx 20rpx;
+  margin-top: 12rpx;
   color: #746249;
   font-size: 24rpx;
-}
-
-.button.review-toggle {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 88rpx;
-  padding: 0 16rpx;
-  background: #f9f5eb;
-  color: #805617;
-  font-size: 26rpx;
-  line-height: 88rpx;
+  line-height: 1.45;
 }
 
 .button.reference-option {
@@ -383,14 +379,11 @@ page {
   flex: 0 0 auto;
   padding: 8rpx 12rpx;
   border-radius: 8rpx;
+  background: #fff2d3;
   color: #805617;
   font-size: 24rpx;
-  white-space: nowrap;
-}
-
-.reference-choice-eligible {
-  background: #fff2d3;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .reference-name,
@@ -408,6 +401,69 @@ page {
 .preview-name {
   font-size: 32rpx;
   line-height: 1.35;
+}
+
+.reference-dialog-layer {
+  position: fixed;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24rpx;
+  background: rgba(36, 27, 16, 0.46);
+}
+
+.reference-dialog {
+  width: 100%;
+  max-width: 680rpx;
+  overflow: hidden;
+  border-radius: 24rpx;
+  background: #fff;
+}
+
+.reference-dialog-header {
+  padding: 22rpx 24rpx;
+  border-bottom: 1rpx solid #f0e3cb;
+  color: #342d22;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.reference-dialog-body {
+  height: 56vh;
+  max-height: 860rpx;
+  box-sizing: border-box;
+  padding: 20rpx 24rpx;
+}
+
+.reference-amount-heading {
+  display: block;
+  margin-top: 18rpx;
+}
+
+.reference-dialog-footer {
+  padding: 16rpx 24rpx;
+  border-top: 1rpx solid #f0e3cb;
+}
+
+.reference-dialog-actions {
+  display: flex;
+  gap: 12rpx;
+}
+
+.reference-dialog-actions .button {
+  flex: 1;
+  min-width: 0;
+  min-height: 88rpx;
+  margin: 0;
+  padding: 0 10rpx;
+  line-height: 88rpx;
+}
+
+.reference-dialog-error {
+  margin: 0 0 12rpx;
 }
 
 .reference-message {

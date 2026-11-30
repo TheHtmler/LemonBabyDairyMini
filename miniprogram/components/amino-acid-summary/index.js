@@ -19,7 +19,8 @@ function displayRow({ missing, contributions, ...row }) {
       listKey: index,
       unit: item.unit === 'ml' ? 'mL' : item.unit,
       amount: amountText(item.mg),
-      sourceLabel: [item.source.name, item.source.version, item.source.recordId].filter(Boolean).join(' · ')
+      sourceLabel: [item.source.name, item.source.version, item.source.recordId,
+        item.source.userConfirmed && '用户选用'].filter(Boolean).join(' · ')
     }))
   };
 }
@@ -59,13 +60,14 @@ Component({
     hasIntakes: false,
     hasReferences: false,
     pending: [],
+    pendingOpen: false,
     rows: [],
     expandedKey: ''
   },
   observers: {
     'date, babyUid, refreshKey'(date, babyUid) {
       if (this.data.open) {
-        if (this._lastDate !== date || this._lastBabyUid !== babyUid) this.setData({ expandedKey: '' });
+        if (this._lastDate !== date || this._lastBabyUid !== babyUid) this.setData({ expandedKey: '', pendingOpen: false });
         this.loadDay();
       }
     }
@@ -83,8 +85,12 @@ Component({
   },
   methods: {
     toggle() {
+      if (this.data.pendingOpen) {
+        this.setData({ pendingOpen: false });
+        return;
+      }
       const open = !this.data.open;
-      this.setData({ open, expandedKey: '' });
+      this.setData({ open, expandedKey: '', pendingOpen: false });
       if (open) this.loadDay();
       else this._request = null;
     },
@@ -110,12 +116,15 @@ Component({
         ]);
         if (!isCurrent()) return;
         const summary = summarizeIntakes(collectIntakes(records), archive, date);
+        const pending = pendingIntakes(summary.rows);
+        const hasValues = summary.rows.some(row => row.contributions.length > 0);
         this.setData({
           busy: false,
           hasIntakes: summary.hasIntakes,
           hasReferences: summary.rows.some(row => row.estimated),
-          rows: summary.rows.map(displayRow),
-          pending: pendingIntakes(summary.rows)
+          rows: hasValues ? summary.rows.map(displayRow) : [],
+          pending,
+          pendingOpen: pending.length > 0 && this.data.pendingOpen
         });
       } catch (error) {
         if (isCurrent()) this.setData({ busy: false, error: true });
@@ -125,6 +134,15 @@ Component({
     toggleDetails(event) {
       const { key } = event.currentTarget.dataset;
       this.setData({ expandedKey: this.data.expandedKey === key ? '' : key });
+    },
+
+    openPending() {
+      const { pending } = this.data;
+      if (pending.length === 1 && pending[0].recordId) {
+        this.openSupplement(pending[0]);
+        return;
+      }
+      if (pending.length) this.setData({ pendingOpen: true, expandedKey: '' });
     },
 
     openFoodAminoAcids(event) {
@@ -142,7 +160,10 @@ Component({
     },
 
     supplementIntake(event) {
-      const { recordId, componentIndex } = event.currentTarget.dataset;
+      this.openSupplement(event.currentTarget.dataset);
+    },
+
+    openSupplement({ recordId, componentIndex }) {
       const { babyUid, date } = this.properties;
       if (!recordId || !date || !babyUid || getBabyUid() !== babyUid) return;
       const component = /^\d+$/.test(componentIndex) ? `&componentIndex=${componentIndex}` : '';

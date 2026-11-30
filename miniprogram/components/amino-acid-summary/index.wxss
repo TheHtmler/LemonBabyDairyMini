@@ -26,7 +26,8 @@
 }
 
 .amino-panel .amino-toggle,
-.amino-panel .amino-row {
+.amino-panel .amino-row,
+.amino-panel .amino-pending-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -46,6 +47,18 @@
 .amino-row {
   border-top: 2rpx solid #f3efe6;
   color: inherit;
+}
+
+.amino-pending-toggle {
+  border-top: 2rpx solid #f3efe6;
+  color: #785700;
+  font-weight: 600;
+}
+
+.amino-pending-overview {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .amino-row[disabled] {
@@ -138,6 +151,10 @@
   padding: 0 24rpx 16rpx;
 }
 
+.amino-summary-note {
+  padding-top: 12rpx;
+}
+
 .amino-action,
 .amino-panel .amino-link,
 .amino-panel .amino-retry {
@@ -177,14 +194,6 @@
   border-top: 2rpx solid #ede8d7;
 }
 
-.amino-pending {
-  margin: 0 20rpx 16rpx;
-  padding: 16rpx 16rpx 0;
-  border: 1rpx solid #f2ddb3;
-  border-radius: 14rpx;
-  background: #fffaee;
-}
-
 .pending-head {
   align-items: center;
 }
@@ -200,13 +209,6 @@
   display: block;
   margin-top: 6rpx;
   line-height: 1.45;
-}
-
-.amino-missing-title {
-  display: block;
-  color: #785700;
-  font-size: 24rpx;
-  font-weight: 600;
 }
 
 .amino-links {

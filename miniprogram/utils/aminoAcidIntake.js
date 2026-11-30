@@ -54,7 +54,8 @@ function normalizeSource(input) {
     name,
     version: trimmed(input.version),
     recordId: trimmed(input.recordId),
-    url: trimmed(input.url)
+    url: trimmed(input.url),
+    ...(input.userConfirmed === true ? { userConfirmed: true } : {})
   } : null;
 }
 
@@ -101,14 +102,15 @@ function getManualAminoAcidError(values, { allowEmpty = false } = {}) {
 }
 
 function applyAminoReference(candidate, values, previousEstimates, {
-  basis, allowPreparationConfirmation = false, savedPreparation = ''
+  basis, savedPreparation = '', userConfirmed = false
 }) {
-  const canApply = candidate?.canApply === true;
-  const confirmedFoodPreparation = canApply ? savedPreparation
-    : allowPreparationConfirmation && ['raw', 'cooked'].includes(candidate?.preparationToConfirm)
-      ? candidate.preparationToConfirm : '';
-  if (!canApply && !confirmedFoodPreparation) throw new Error(candidate?.matchReason || '这条参考未通过高匹配校验。');
-  const profile = normalizeProfile({ ...candidate.profile, confirmedFoodPreparation });
+  const manualMatch = candidate?.canApply !== true;
+  if (manualMatch && userConfirmed !== true) throw new Error(candidate?.matchReason || '请先核对这条参考值。');
+  const profile = normalizeProfile({
+    ...candidate?.profile,
+    confirmedFoodPreparation: savedPreparation,
+    ...(manualMatch ? { source: { ...candidate?.profile?.source, userConfirmed: true } } : {})
+  });
   if (!profile?.estimated || !profile.source.recordId) throw new Error('这条参考资料无法应用，请重新搜索。');
   if (profile.basis !== basis) throw new Error('公开资料按克计量，当前食物按毫升计量。可按当前单位手填。');
 

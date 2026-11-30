@@ -45,15 +45,14 @@ Page({
     sourceName: '',
     sourceRecordId: '',
     sourceUrl: '',
+    sourceUserConfirmed: false,
     fields: AMINO_ACIDS,
     values: {},
     referenceFields: {},
     referenceOpen: false,
     referenceQuery: '',
     referenceBusy: false,
-    applicableReferences: [],
-    reviewReferences: [],
-    showReviewReferences: false,
+    referenceMatches: [],
     referenceTotal: 0,
     referenceError: '',
     referenceSearched: false,
@@ -88,7 +87,7 @@ Page({
     if (this._unloaded || this._babyUid !== babyUid) return false;
     if ((getBabyUid() || '') === babyUid) return true;
     this._referenceRequest = null;
-    this.setData({ loading: false, loadError: '宝宝已切换，请返回后重新打开。', referenceOpen: false });
+    this.setData({ loading: false, loadError: '宝宝已切换，请返回后重新打开。', referenceOpen: false, selectedReference: null });
     return false;
   },
 
@@ -138,6 +137,9 @@ Page({
       this._archive = archive;
       const dayProfile = this._supplementDate ? selectProfile(entry, archive, this._supplementDate) : null;
       this.showEntry(dayProfile || latestProfile(entry, archive));
+      if (recordId && this.data.canSearch && AMINO_ACIDS.every(({ key }) => this.data.values[key] === '')) {
+        this.openReferenceSearch();
+      }
     } catch (error) {
       if (isCurrent()) this.setData({ loading: false, loadError: error.message || '读取失败，请重试。' });
     }
@@ -154,7 +156,7 @@ Page({
     this._estimatedValues = {};
     this._estimateSource = current?.estimateSource || (current?.estimated ? current.source : reference?.source);
     this._savedPreparation = current?.confirmedFoodPreparation || '';
-    // 只在个人食物档案中确认长期使用的口径，旧摄入记录沿用其原始资料。
+    // 搜索将仅缺少生熟信息的个人食物候选靠前。
     this._allowPreparationConfirmation = !!entry.searchTarget && !entry.isSystemFood && !this._supplementDate;
     for (const { key } of AMINO_ACIDS) {
       const profile = getAminoProfileForField(current, reference, key);
@@ -186,6 +188,7 @@ Page({
       sourceName: hasReference ? this._estimateSource?.name || '' : '',
       sourceRecordId: hasReference ? this._estimateSource?.recordId || '' : '',
       sourceUrl: hasReference ? this._estimateSource?.url || '' : '',
+      sourceUserConfirmed: hasReference && this._estimateSource?.userConfirmed === true,
       values,
       referenceFields
     });
@@ -239,10 +242,6 @@ Page({
     this.setViewAtScroll({ referenceOpen: false, referenceBusy: false, selectedReference: null }, this._formScrollTop);
   },
 
-  toggleReviewReferences() {
-    this.setData({ showReviewReferences: !this.data.showReviewReferences });
-  },
-
   copySource(event) {
     const { url } = event.currentTarget.dataset;
     if (/^https?:\/\//i.test(url || '')) wx.setClipboardData({ data: url });
@@ -252,9 +251,7 @@ Page({
     this._referenceRequest = null;
     this.setData({
       referenceQuery: event.detail.value,
-      applicableReferences: [],
-      reviewReferences: [],
-      showReviewReferences: false,
+      referenceMatches: [],
       referenceTotal: 0,
       referenceSearched: false,
       referenceBusy: false,
@@ -272,9 +269,7 @@ Page({
     this._referenceRequest = request;
     this.setData({
       referenceBusy: !!query,
-      applicableReferences: [],
-      reviewReferences: [],
-      showReviewReferences: false,
+      referenceMatches: [],
       referenceTotal: 0,
       referenceError: '',
       referenceSearched: !!query,
@@ -293,8 +288,7 @@ Page({
       if (!isCurrent()) return;
       if (!Array.isArray(result?.matches)) throw new Error('搜索结果格式异常');
       this.setData({
-        applicableReferences: result.matches.filter(item => item.canApply || item.preparationToConfirm),
-        reviewReferences: result.matches.filter(item => !item.canApply && !item.preparationToConfirm),
+        referenceMatches: result.matches,
         referenceTotal: result.total || result.matches.length
       });
     } catch (error) {
@@ -306,15 +300,14 @@ Page({
 
   previewReference(event) {
     const { id } = event.currentTarget.dataset;
-    const match = this.data.applicableReferences.find(item => item.id === id)
-      || this.data.reviewReferences.find(item => item.id === id);
-    if (!match || !this.data.referenceOpen) return;
-    this._resultsScrollTop = this._scrollTop || 0;
-    this.setViewAtScroll({ selectedReference: match, referenceError: '' });
+    const match = this.data.referenceMatches.find(item => item.id === id);
+    if (!match || !this.data.referenceOpen || this.data.saving) return;
+    wx.hideKeyboard();
+    this.setData({ selectedReference: match, referenceError: '' });
   },
 
-  backToReferenceResults() {
-    if (!this.data.saving) this.setViewAtScroll({ selectedReference: null, referenceError: '' }, this._resultsScrollTop);
+  closeReferencePreview() {
+    if (!this.data.saving) this.setData({ selectedReference: null, referenceError: '' });
   },
 
   async confirmReference() {
@@ -324,8 +317,8 @@ Page({
       const basis = this._entry.unit === 'ml' ? 'ml' : 'g';
       const profile = applyAminoReference(selectedReference, values, this._estimatedValues, {
         basis,
-        allowPreparationConfirmation: this._allowPreparationConfirmation,
-        savedPreparation: this._savedPreparation
+        savedPreparation: this._savedPreparation,
+        userConfirmed: true
       });
       if (!profile) {
         this.setData({ referenceError: '这条参考有数值的项目都已手填。' });
