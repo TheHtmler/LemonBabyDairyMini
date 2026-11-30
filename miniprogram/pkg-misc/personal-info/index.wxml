@@ -2,14 +2,14 @@
   <view class="hero-card">
     <view class="hero-copy">
       <text class="hero-title">个人信息</text>
-      <text class="hero-subtitle">查看当前身份，遇到共享异常时可复制账号状态给开发者定位。</text>
+      <text class="hero-subtitle">查看当前身份，遇到账号问题时可复制账号状态给开发者定位。</text>
     </view>
   </view>
 
   <view class="info-card">
     <view class="section-title">当前身份</view>
     <view class="role-row">
-      <view class="role-badge {{userRole === 'creator' ? 'creator' : (userRole === 'participant' ? 'participant' : 'empty')}}">
+      <view class="role-badge {{userRole === 'creator' ? 'creator' : 'empty'}}">
         {{roleLabel}}
       </view>
       <view class="role-copy">
@@ -31,7 +31,6 @@
       />
       <button class="save-btn" loading="{{saving}}" bindtap="saveDisplayName">保存</button>
     </view>
-    <text class="field-tip">展示名称用于区分家庭成员，例如妈妈、爸爸、外婆。</text>
   </view>
 
   <view class="info-card">
@@ -52,10 +51,6 @@
       <view class="detail-row">
         <text class="detail-label">创建者</text>
         <text class="detail-value">{{creatorInfoText}}</text>
-      </view>
-      <view class="detail-row">
-        <text class="detail-label">参与者</text>
-        <text class="detail-value">{{participantsInfoText}}</text>
       </view>
       <view class="detail-row">
         <text class="detail-label">绑定状态</text>

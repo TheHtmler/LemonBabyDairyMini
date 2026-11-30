@@ -1,20 +1,18 @@
+const { getCurrentBabyUid } = require('../../utils/babyAccount');
 const APP_VERSION = '1.0.0';
 
 function roleText(role) {
   if (role === 'creator') return '创建者';
-  if (role === 'participant') return '参与者';
   return '未绑定';
 }
 
 function roleDescription(role) {
-  if (role === 'creator') return '可管理宝宝信息与邀请参与者';
-  if (role === 'participant') return '已加入共享记录，可协助记录数据';
+  if (role === 'creator') return '可查看和填写自己创建的宝宝档案';
   return '当前未绑定宝宝记录';
 }
 
 function defaultDisplayName(role) {
   if (role === 'creator') return '创建者';
-  if (role === 'participant') return '参与者';
   return '未绑定用户';
 }
 
@@ -58,14 +56,9 @@ Page({
     displayName: '',
     displayNameInput: '',
     creatorInfoText: '未记录',
-    participantsInfoText: '0 位参与者',
     currentRouteText: 'pkg-misc/personal-info/index',
     systemInfoText: '未获取',
     appVersion: APP_VERSION
-  },
-
-  onLoad() {
-    this.loadPersonalInfo();
   },
 
   onShow() {
@@ -74,27 +67,19 @@ Page({
 
   async loadPersonalInfo() {
     const app = getApp();
-    const userRole = app.globalData.userRole || wx.getStorageSync('user_role') || '';
-    const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid') || '';
-    const fallbackBabyInfo = app.globalData.babyInfo || wx.getStorageSync('baby_info') || null;
-    let babyInfo = fallbackBabyInfo;
-
-    if (babyUid && app.getBabyInfo) {
-      babyInfo = await app.getBabyInfo({ refreshAvatar: false }).catch(() => fallbackBabyInfo);
+    try {
+      await app.waitForInitialization();
+    } catch (error) {
+      wx.showToast({ title: '暂时无法加载账号信息', icon: 'none' });
     }
-
-    const relation = babyUid ? await this.loadRelationInfo(userRole, babyUid) : null;
+    const babyUid = getCurrentBabyUid();
+    const userRole = babyUid ? 'creator' : '';
+    const babyInfo = babyUid ? await app.getBabyInfo({ refreshAvatar: false }).catch(() => null) : null;
+    const relation = babyUid ? await this.loadRelationInfo(babyUid) : null;
     const cacheKey = displayNameCacheKey(babyUid, userRole);
     const cachedDisplayName = cacheKey ? wx.getStorageSync(cacheKey) : '';
     const displayName = relation?.displayName || cachedDisplayName || defaultDisplayName(userRole);
     const systemInfo = wx.getSystemInfoSync ? wx.getSystemInfoSync() : {};
-    const creatorInfoText = babyInfo?.creatorInfo?.displayName || '未记录';
-    const participantsInfo = babyInfo?.participantsInfo || {};
-    const participantNames = participantsInfo.displayNames || [];
-    const participantsInfoText = participantNames.length
-      ? `${participantsInfo.count || participantNames.length} 位：${participantNames.join('、')}`
-      : `${participantsInfo.count || 0} 位参与者`;
-
     this.setData({
       loading: false,
       babyInfo,
@@ -106,25 +91,19 @@ Page({
       bindingStatus: babyUid ? '已绑定宝宝记录' : '未绑定宝宝记录',
       displayName,
       displayNameInput: displayName,
-      creatorInfoText,
-      participantsInfoText,
+      creatorInfoText: babyUid ? displayName : '未记录',
       currentRouteText: getCurrentRouteText(),
       systemInfoText: formatSystemInfo(systemInfo)
     });
   },
 
-  async loadRelationInfo(userRole, babyUid) {
-    const openid = getApp().globalData.openid || wx.getStorageSync('openid') || '';
-    if (!openid || !babyUid || !userRole) return null;
-
-    const collectionName = userRole === 'creator'
-      ? 'baby_creators'
-      : (userRole === 'participant' ? 'baby_participants' : '');
-    if (!collectionName) return null;
+  async loadRelationInfo(babyUid) {
+    const openid = getApp().globalData.openid;
+    if (!openid || babyUid !== getCurrentBabyUid()) return null;
 
     try {
       const db = wx.cloud.database();
-      const res = await db.collection(collectionName).where({
+      const res = await db.collection('baby_creators').where({
         _openid: openid,
         babyUid
       }).limit(1).get();
@@ -153,12 +132,9 @@ Page({
     }
 
     const { userRole, babyUid } = this.data;
-    const openid = getApp().globalData.openid || wx.getStorageSync('openid') || '';
-    const collectionName = userRole === 'creator'
-      ? 'baby_creators'
-      : (userRole === 'participant' ? 'baby_participants' : '');
+    const openid = getApp().globalData.openid;
 
-    if (!openid || !babyUid || !collectionName) {
+    if (!openid || !babyUid || babyUid !== getCurrentBabyUid()) {
       wx.showToast({ title: '当前未绑定宝宝记录', icon: 'none' });
       return;
     }
@@ -166,7 +142,7 @@ Page({
     this.setData({ saving: true });
     try {
       const db = wx.cloud.database();
-      const res = await db.collection(collectionName).where({
+      const res = await db.collection('baby_creators').where({
         _openid: openid,
         babyUid
       }).limit(1).get();
@@ -175,7 +151,7 @@ Page({
         throw new Error('未找到身份记录');
       }
 
-      await db.collection(collectionName).doc(relation._id).update({
+      await db.collection('baby_creators').doc(relation._id).update({
         data: {
           displayName,
           updatedAt: db.serverDate()
@@ -190,6 +166,7 @@ Page({
       this.setData({
         displayName,
         displayNameInput: displayName,
+        creatorInfoText: displayName,
         saving: false
       });
       wx.showToast({ title: '已保存', icon: 'success' });
@@ -210,7 +187,6 @@ Page({
       `OpenID：${openid || '未获取'}`,
       `展示名称：${this.data.displayName || defaultDisplayName(this.data.userRole)}`,
       `创建者：${this.data.creatorInfoText}`,
-      `参与者：${this.data.participantsInfoText}`,
       `绑定状态：${this.data.bindingStatus}`,
       `排查标识：${this.data.babyUid || '未绑定'}`,
       `当前页面：${this.data.currentRouteText}`,

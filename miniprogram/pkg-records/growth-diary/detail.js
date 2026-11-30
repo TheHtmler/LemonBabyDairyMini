@@ -61,34 +61,14 @@ Page({
     }
 
     const babyUid = getBabyUid();
-    const userRole = getApp().globalData.userRole || wx.getStorageSync('user_role') || '';
-    const openid = getApp().globalData.openid || wx.getStorageSync('openid') || '';
-    const entry = await GrowthDiaryModel.getById(id);
-
-    if (!openid) {
-      this.showDenied('无权限访问', '请先登录微信后再查看。');
+    if (!babyUid || getApp().globalData.userRole !== 'creator') {
+      this.showDenied('无权限访问', '仅宝宝档案创建者可以查看成长日记。');
       return;
     }
 
-    if (!entry) {
-      this.showDenied('无权限访问', '日记不存在或无权查看。');
-      return;
-    }
-
-    if (entry.status !== 'active') {
-      this.showDenied('内容已删除', '这篇成长日记已删除，无法继续查看。');
-      return;
-    }
-
-    // 非家庭成员 / 未绑定：直接无权限兜底，不进入角色设置
-    if (!babyUid || (userRole !== 'creator' && userRole !== 'participant') || entry.babyUid !== babyUid) {
-      this.showDenied('无权限访问', '你还不是该家庭成员，无法查看这篇成长日记。');
-      return;
-    }
-
-    const hasRelation = await this.hasFamilyRelation(openid, babyUid, userRole);
-    if (!hasRelation) {
-      this.showDenied('无权限访问', '你还不是该家庭成员，无法查看这篇成长日记。');
+    const entry = await GrowthDiaryModel.getById(id, babyUid);
+    if (!entry || entry.status !== 'active') {
+      this.showDenied('无法查看', '日记不存在或无权查看。');
       return;
     }
 
@@ -127,22 +107,10 @@ Page({
       // keep fallback name
     }
 
-    let displayNameByOpenid = {};
-    try {
-      const db = wx.cloud.database();
-      const [creatorsRes, participantsRes] = await Promise.all([
-        db.collection('baby_creators').where({ babyUid: entry.babyUid }).limit(20).get(),
-        db.collection('baby_participants').where({ babyUid: entry.babyUid }).limit(50).get()
-      ]);
-      [...(creatorsRes.data || []), ...(participantsRes.data || [])].forEach((row) => {
-        const openid = String(row._openid || '').trim();
-        const name = String(row.displayName || '').trim().slice(0, 5);
-        if (openid && name) displayNameByOpenid[openid] = name;
-      });
-    } catch (error) {
-      // ignore map failures
+    if (getBabyUid() !== babyUid) {
+      this.showDenied('无权限访问', '当前宝宝已切换。');
+      return;
     }
-
     this.setData({
       loading: false,
       visible: true,
@@ -157,29 +125,8 @@ Page({
       imageItems: images,
       videoUrl,
       videoPoster,
-      publishMetaText: formatDiaryPublishMeta(entry, { displayNameByOpenid })
+      publishMetaText: formatDiaryPublishMeta(entry)
     });
-
-    if (typeof wx.showShareMenu === 'function') {
-      wx.showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] });
-    }
-  },
-
-  async hasFamilyRelation(openid, babyUid, userRole) {
-    const collectionName = userRole === 'creator'
-      ? 'baby_creators'
-      : (userRole === 'participant' ? 'baby_participants' : '');
-    if (!collectionName || !openid || !babyUid) return false;
-    try {
-      const db = wx.cloud.database();
-      const res = await db.collection(collectionName).where({
-        _openid: openid,
-        babyUid
-      }).limit(1).get();
-      return !!(res.data && res.data[0]);
-    } catch (error) {
-      return false;
-    }
   },
 
   showDenied(emptyTitle, emptySubtitle) {
@@ -231,36 +178,5 @@ Page({
       current,
       urls
     });
-  },
-
-  onShareAppMessage() {
-    const entry = this.data.entry;
-    if (!this.data.visible || !entry || !entry._id) {
-      return {
-        title: '成长日记',
-        path: '/pkg-records/growth-diary/index'
-      };
-    }
-
-    const babyName = this.data.babyName || '柠檬宝宝';
-    return {
-      title: `${babyName} · ${entry.title}`,
-      path: `/pkg-records/growth-diary/detail?id=${entry._id}`
-    };
-  },
-
-  onShareTimeline() {
-    const entry = this.data.entry;
-    if (!this.data.visible || !entry || !entry._id) {
-      return {
-        title: '成长日记',
-        query: ''
-      };
-    }
-    const babyName = this.data.babyName || '柠檬宝宝';
-    return {
-      title: `${babyName} · ${entry.title}`,
-      query: `id=${entry._id}`
-    };
   }
 });

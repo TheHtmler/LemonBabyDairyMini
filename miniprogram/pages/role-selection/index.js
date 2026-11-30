@@ -5,28 +5,11 @@ Page({
    * 页面的初始数据
    */
   data: {
-    selectedRole: '',  // 存储选中的角色
-    isPageLoaded: false, // 标记页面是否已加载完成
-    isInitializing: true, // 初始化状态标记
+    isPageLoaded: false,
+    isInitializing: true,
     loadingText: '宝宝记录准备中...',
-    initFailed: false, // 初始化失败标记
-    initProgress: 0, // 初始化进度
-    inviteCode: '', // 邀请码（从链接参数获取）
-    fromInvite: false // 是否从邀请链接进入
-  },
-
-  /**
-   * 生命周期函数--监听页面加载
-   */
-  onLoad: function(options) {
-    // 检查是否从邀请链接进入
-    if (options.inviteCode) {
-      this.setData({
-        inviteCode: options.inviteCode,
-        fromInvite: true
-      });
-      console.log('从邀请链接进入，邀请码:', options.inviteCode);
-    }
+    initFailed: false,
+    initProgress: 0
   },
 
   /**
@@ -171,7 +154,7 @@ Page({
     const { userRole, babyInfoValid } = initResult;
     
     // 如果已经选择角色且完成宝宝信息，直接进入主页面
-    if (userRole && babyInfoValid) {
+    if (userRole === 'creator' && babyInfoValid) {
       console.log('用户已完成设置，跳转到主页面');
       this.app.globalData.skipHomeBootOnce = true;
       this.setData({
@@ -195,182 +178,21 @@ Page({
       return true;
     }
     
-    // 如果已选择角色但未完成宝宝信息，清除角色选择状态，让用户重新选择
-    if (userRole && !babyInfoValid) {
-      console.log('用户已选择角色但未完成宝宝信息，清除状态重新选择');
-      // 清除角色选择状态
-      this.app.globalData.userRole = '';
-      wx.removeStorageSync('user_role');
-      wx.removeStorageSync('has_selected_role');
-      
-      // 清除相关的宝宝信息
-      wx.removeStorageSync('baby_uid');
-      wx.removeStorageSync('creator_phone');
-      wx.removeStorageSync('bound_creator_phone');
-      wx.removeStorageSync('baby_info_completed');
-      
-      // 重置全局数据
-      this.app.globalData.babyUid = null;
-      this.app.globalData.creatorPhone = '';
-      
-      // 重新初始化app
-      this.app.reinitializeApp();
-      return false;
-    }
-    
-    // 如果未选择角色，留在当前页面等待用户选择
-    console.log('未选择角色，保持在角色选择页面');
     return false;
   },
-  
-  /**
-   * 选择角色
-   */
-  selectRole: function (e) {
-    // 获取选中的角色
-    const role = e.currentTarget.dataset.role;
-    
-    // 存储选中的角色
-    this.setData({
-      selectedRole: role
-    });
-    
-    // 将角色信息存储到全局数据和本地存储
-    this.app.globalData.userRole = role;
-    wx.removeStorageSync(ACCOUNT_LOGGED_OUT_KEY);
-    wx.setStorageSync('user_role', role);
-    wx.setStorageSync('has_selected_role', true);
-    
-    // 显示加载中提示
-    wx.showLoading({
-      title: '加载中...',
-      mask: true
-    });
-    
-    // 根据角色和是否有邀请码跳转到不同页面
-    setTimeout(() => {
-      wx.hideLoading();
-      if (role === 'creator') {
-        // 创建者跳转到宝宝信息页面
-        wx.redirectTo({
-          url: '/pkg-misc/baby-info/index?firstLogin=true&role=creator',
-        });
-      } else {
-        // 参与者逻辑
-        if (this.data.fromInvite && this.data.inviteCode) {
-          // 如果有邀请码，直接尝试加入
-          this.joinByInviteCode(this.data.inviteCode);
-        } else {
-          // 没有邀请码，跳转到邀请码输入页面
-          wx.redirectTo({
-            url: '/pkg-misc/invite-join/index?firstLogin=true&role=participant',
-          });
-        }
-      }
-    }, 500);
-  },
 
-  /**
-   * 通过邀请码加入
-   */
-  async joinByInviteCode(inviteCode) {
-    try {
-      wx.showLoading({
-        title: '验证邀请码...',
-        mask: true
-      });
-
-      // 导入邀请码模型
-      const InvitationModel = require('../../models/invitation');
-      
-      // 验证邀请码格式
-      if (!InvitationModel.validateInviteCodeFormat(inviteCode)) {
-        throw new Error('邀请码格式不正确，请检查输入');
-      }
-
-      // 查找宝宝信息
-      const result = await InvitationModel.findBabyByInviteCode(inviteCode);
-      
-      if (!result.success) {
-        throw new Error(result.message);
-      }
-
-      wx.hideLoading();
-      const babyInfo = result.babyInfo;
-      const confirmed = await new Promise((resolve) => {
-        wx.showModal({
-          title: '确认加入记录',
-          content: `你将以参与者身份加入「${babyInfo.name || '宝宝'}」的喂养记录，加入后可查看和记录相关数据。`,
-          cancelText: '取消',
-          confirmText: '加入',
-          success: (res) => resolve(!!res.confirm),
-          fail: () => resolve(false)
-        });
-      });
-      if (!confirmed) {
-        this.app.globalData.userRole = '';
-        wx.removeStorageSync('user_role');
-        wx.removeStorageSync('has_selected_role');
-        this.setData({ selectedRole: '' });
-        return;
-      }
-
-      wx.showLoading({
-        title: '加入中...',
-        mask: true
-      });
-
-      // 获取当前用户openid
-      const openid = this.app.globalData.openid || wx.getStorageSync('openid');
-      if (!openid) {
-        throw new Error('无法获取用户信息，请重新授权');
-      }
-
-      // 添加参与者
-      const joinResult = await InvitationModel.addParticipant(result.babyInfo.babyUid, openid);
-      
-      if (!joinResult.success) {
-        throw new Error(joinResult.message);
-      }
-
-      // 保存宝宝信息到本地和全局
-      wx.setStorageSync('baby_uid', babyInfo.babyUid);
-      wx.setStorageSync('baby_info_completed', true);
-      this.app.globalData.babyUid = babyInfo.babyUid;
-      await this.app.cacheBabyInfo(babyInfo);
-
-      wx.hideLoading();
-      
-      // 显示成功提示
-      wx.showToast({
-        title: joinResult.message,
-        icon: 'success',
-        duration: 2000
-      });
-
-      // 跳转到主页面
-      setTimeout(() => {
-        wx.switchTab({
-          url: '/pages/daily-feeding/index'
-        });
-      }, 2000);
-
-    } catch (error) {
-      wx.hideLoading();
-      console.error('加入失败:', error);
-      
-      wx.showModal({
-        title: '加入失败',
-        content: error.message || '加入失败，请重试',
-        showCancel: false,
-        confirmText: '重新输入',
-        success: () => {
-          // 跳转到邀请码输入页面
-          wx.redirectTo({
-            url: '/pkg-misc/invite-join/index?firstLogin=true&role=participant',
-          });
-        }
-      });
+  async startRecording() {
+    if (this.data.isInitializing || this.data.initFailed) return;
+    if (wx.getStorageSync(ACCOUNT_LOGGED_OUT_KEY)) {
+      // 用户主动返回时，先恢复本人档案，云端查询失败可重试。
+      wx.removeStorageSync(ACCOUNT_LOGGED_OUT_KEY);
+      this.app.initReady = this.app.reinitializeApp();
+      await this.initializeApp();
+      if (this.data.isInitializing || this.data.initFailed) return;
     }
+    this.app.globalData.userRole = 'creator';
+    wx.setStorageSync('user_role', 'creator');
+    wx.setStorageSync('has_selected_role', true);
+    wx.redirectTo({ url: '/pkg-misc/baby-info/index?firstLogin=true&role=creator' });
   }
-}) 
+});

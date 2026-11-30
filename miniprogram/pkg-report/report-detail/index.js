@@ -236,9 +236,5 @@ Page({
     wx.setClipboardData({ data: lines.join('\n') });
   },
   onPullDownRefresh() { this.loadReportData().finally(() => wx.stopPullDownRefresh()); },
-  onBackToReports() { wx.switchTab({ url: '/pages/analysis-report/index' }); },
-  onShareAppMessage() {
-    return { title: (this.data.babyInfo?.babyName || '宝宝') + '的' + (this.data.reportData?.reportTypeName || '') + '报告',
-      path: '/pkg-report/report-detail/index?reportId=' + encodeURIComponent(this.data.reportId), imageUrl: '/images/LemonLogo.png' };
-  }
+  onBackToReports() { wx.switchTab({ url: '/pages/analysis-report/index' }); }
 });

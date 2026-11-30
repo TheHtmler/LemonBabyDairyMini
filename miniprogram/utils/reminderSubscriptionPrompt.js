@@ -5,6 +5,7 @@ const {
   isFeedingReminderTemplateConfigured,
   resolveSubscribeStatus
 } = require('./feedingReminderSubscription');
+const { getCurrentBabyUid } = require('./babyAccount');
 
 function getWxApi(explicitWx) {
   if (explicitWx) return explicitWx;
@@ -60,7 +61,8 @@ async function invalidateReminderSubscriptions({
   reason = ''
 } = {}) {
   const wxApi = getWxApi(explicitWx);
-  if (!wxApi || !sourceKey) return false;
+  const babyUid = getCurrentBabyUid();
+  if (!wxApi || !sourceKey || !babyUid) return false;
 
   const updateData = {
     status,
@@ -74,6 +76,7 @@ async function invalidateReminderSubscriptions({
       const _ = db.command;
       await db.collection('feeding_reminders')
         .where({
+          babyUid,
           sourceKey,
           status: _.in(['pending', 'failed'])
         })
@@ -84,7 +87,7 @@ async function invalidateReminderSubscriptions({
   }
 
   const cached = readLocalSubscription(wxApi, sourceKey);
-  if (cached) {
+  if (cached && cached.babyUid === babyUid) {
     writeLocalSubscription(wxApi, {
       ...cached,
       ...updateData
@@ -99,7 +102,8 @@ async function rescheduleReminderSubscriptions({
   candidate = {}
 } = {}) {
   const wxApi = getWxApi(explicitWx);
-  if (!wxApi || !sourceKey || !candidate.dueAt) return false;
+  const babyUid = getCurrentBabyUid();
+  if (!wxApi || !sourceKey || !babyUid || !candidate.dueAt) return false;
 
   const updateData = {
     status: 'pending',
@@ -121,6 +125,7 @@ async function rescheduleReminderSubscriptions({
       const _ = db.command;
       const result = await db.collection('feeding_reminders')
         .where({
+          babyUid,
           sourceKey,
           status: _.in(['pending', 'failed'])
         })
@@ -132,7 +137,7 @@ async function rescheduleReminderSubscriptions({
   }
 
   const cached = readLocalSubscription(wxApi, sourceKey);
-  if (cached) {
+  if (cached && cached.babyUid === babyUid) {
     writeLocalSubscription(wxApi, {
       ...cached,
       ...updateData

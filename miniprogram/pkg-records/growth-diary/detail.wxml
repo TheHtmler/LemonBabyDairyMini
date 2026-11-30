@@ -40,9 +40,6 @@
       <view class="detail-publish" wx:if="{{publishMetaText}}">{{publishMetaText}}</view>
     </view>
 
-    <view class="share-hint">
-      <text class="share-hint-text">点击右上角 · 可分享这篇成长日记</text>
-    </view>
   </block>
 
   <view class="empty-card" wx:else>

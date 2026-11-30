@@ -40,6 +40,10 @@ async function paginate(collection, handler, pageSize = 100) {
  * @param {string} event.mode - 'preview' | 'execute' | 'rollback'
  */
 exports.main = async (event = {}) => {
+  const context = cloud.getWXContext();
+  if (context.OPENID || String(context.SOURCE || '').split(',').includes('wx_client')) {
+    return { ok: false, code: 'FORBIDDEN', message: '仅支持在云端执行蛋白类型迁移' };
+  }
   const mode = event.mode || 'preview';
 
   if (mode === 'rollback') {

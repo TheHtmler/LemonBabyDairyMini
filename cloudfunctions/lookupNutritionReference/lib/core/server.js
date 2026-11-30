@@ -35,12 +35,9 @@ async function getDocument(db, collection, id) {
 }
 
 async function assertAccess(db, openid, babyUid) {
-  if (!openid || !/^[A-Za-z0-9_-]{1,128}$/.test(babyUid || '')) fail('FORBIDDEN', '缺少有效用户或宝宝身份');
-  for (const collection of ['baby_creators', 'baby_participants']) {
-    const result = await db.collection(collection).where({ _openid: openid, babyUid }).limit(1).get();
-    if (result.data && result.data.length) return;
-  }
-  fail('FORBIDDEN', '无权访问该宝宝');
+  if (!openid || typeof babyUid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(babyUid)) fail('FORBIDDEN', '缺少有效用户或宝宝身份');
+  const result = await db.collection('baby_owners').where({ _id: babyUid, openid }).limit(1).get();
+  if (!result.data?.length) fail('FORBIDDEN', '仅宝宝档案创建者可以访问');
 }
 
 async function ownedSession(db, openid, babyUid, sessionId, now = Date.now()) {
@@ -78,8 +75,7 @@ async function transaction(db, action) { return db.runTransaction(action); }
 async function readBabyFoodCatalog(db, babyUid) {
   const result = []; const deadline = Date.now() + 8000;
   const command = db.command;
-  const where = command.and([command.or([{ babyUid }, { sharedBabyUids: command.in([babyUid]) }]),
-    { sourceType: command.neq('system'), ownerType: command.neq('system'), isSystem: command.neq(true) }]);
+  const where = { babyUid, sourceType: command.neq('system'), ownerType: command.neq('system'), isSystem: command.neq(true) };
   for (let offset = 0; offset <= 5000; offset += 100) {
     if (Date.now() > deadline) fail('SERVICE_UNAVAILABLE', '资料核对尚未完成，请稍后重试');
     const page = await db.collection('food_catalog').where(where).orderBy('_id', 'asc').skip(offset).limit(100).get();

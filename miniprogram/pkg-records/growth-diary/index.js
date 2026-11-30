@@ -139,7 +139,6 @@ Page({
     userRole: '',
     babyName: '柠檬宝宝',
     authorDisplayName: '',
-    shareEntryId: '',
     showRoleModal: false,
     roleGateAction: '', // enter | create
     roleDraft: '',
@@ -168,23 +167,24 @@ Page({
         babyName
       });
       await this.refreshAuthorDisplayName();
-      if (typeof wx.showShareMenu === 'function') {
-        wx.showShareMenu({
-          menus: ['shareAppMessage', 'shareTimeline']
-        });
-      }
     } catch (error) {
       handleError(error, { title: '初始化失败' });
     }
   },
 
   async onShow() {
-    const access = await this.checkDiaryAccess();
+    let access;
+    try {
+      await waitForAppInitialization();
+      access = await this.checkDiaryAccess();
+    } catch (error) {
+      access = { ok: false, subtitle: '暂时无法确认档案归属，请稍后重试。' };
+    }
     if (!access.ok) {
       this.setData({
         accessDenied: true,
         accessDeniedTitle: access.title || '无权限访问',
-        accessDeniedSubtitle: access.subtitle || '请先加入家庭后再查看成长日记。',
+        accessDeniedSubtitle: access.subtitle || '仅宝宝档案创建者可以查看成长日记。',
         showRoleModal: false,
         showForm: false,
         entries: [],
@@ -217,11 +217,11 @@ Page({
         subtitle: '请先登录微信后再查看成长日记。'
       };
     }
-    if (!babyUid || (userRole !== 'creator' && userRole !== 'participant')) {
+    if (!babyUid || userRole !== 'creator') {
       return {
         ok: false,
         title: '无权限访问',
-        subtitle: '你还不是该家庭成员，无法查看成长日记。'
+        subtitle: '仅宝宝档案创建者可以查看成长日记。'
       };
     }
 
@@ -230,7 +230,7 @@ Page({
       return {
         ok: false,
         title: '无权限访问',
-        subtitle: '未找到家庭成员身份，请确认已加入后再试。'
+        subtitle: '未找到宝宝的创建者身份。'
       };
     }
     return { ok: true };
@@ -241,6 +241,7 @@ Page({
     const authorDisplayName = this.data.authorDisplayName || '';
     return {
       openid,
+      babyUid: getBabyUid(),
       isCreator: this.data.isCreator,
       authorDisplayName,
       userInfo: {
@@ -252,7 +253,6 @@ Page({
 
   getRelationCollectionName(userRole = this.data.userRole) {
     if (userRole === 'creator') return 'baby_creators';
-    if (userRole === 'participant') return 'baby_participants';
     return '';
   },
 
@@ -308,7 +308,7 @@ Page({
       this.setData({
         accessDenied: true,
         accessDeniedTitle: access.title || '无权限访问',
-        accessDeniedSubtitle: access.subtitle || '你还不是该家庭成员，无法查看成长日记。',
+        accessDeniedSubtitle: access.subtitle || '仅宝宝档案创建者可以查看成长日记。',
         showRoleModal: false
       });
       return false;
@@ -325,27 +325,6 @@ Page({
     return false;
   },
 
-  async loadFamilyDisplayNameMap(babyUid) {
-    const map = {};
-    if (!babyUid) return map;
-    try {
-      const db = wx.cloud.database();
-      const [creatorsRes, participantsRes] = await Promise.all([
-        db.collection('baby_creators').where({ babyUid }).limit(20).get(),
-        db.collection('baby_participants').where({ babyUid }).limit(50).get()
-      ]);
-      const rows = [...(creatorsRes.data || []), ...(participantsRes.data || [])];
-      rows.forEach((row) => {
-        const openid = String(row._openid || '').trim();
-        const name = normalizeAuthorDisplayName(row.displayName || '');
-        if (openid && name) map[openid] = name;
-      });
-    } catch (error) {
-      console.warn('加载家庭角色映射失败:', error);
-    }
-    return map;
-  },
-
   async loadEntries() {
     try {
       this.setData({ loading: true });
@@ -358,14 +337,14 @@ Page({
       await this.refreshAuthorDisplayName();
       const userInfo = await getUserInfo();
       const actor = this.getActor(userInfo);
-      const [list, displayNameByOpenid, babyInfo] = await Promise.all([
+      const [list, babyInfo] = await Promise.all([
         GrowthDiaryModel.listByBaby(babyUid),
-        this.loadFamilyDisplayNameMap(babyUid),
         getBabyInfo().catch(() => null)
       ]);
       const birthday = babyInfo?.birthday || '';
 
-      // 当前用户有角色时补进映射，覆盖未落库署名的旧日记
+      const displayNameByOpenid = {};
+      // 新旧日记保留原始署名，创建者的旧记录也可用当前昵称。
       if (actor.openid && actor.authorDisplayName) {
         displayNameByOpenid[actor.openid] = actor.authorDisplayName;
       }
@@ -408,7 +387,7 @@ Page({
         };
       });
 
-      this.setData({ entries, loading: false });
+      if (getBabyUid() === babyUid) this.setData({ entries, loading: false });
     } catch (error) {
       this.setData({ loading: false });
       handleError(error, { title: '加载成长日记失败' });
@@ -569,45 +548,6 @@ Page({
   },
 
   preventMove() {},
-
-  prepareShare(e) {
-    const id = e.currentTarget.dataset.id || '';
-    this.setData({ shareEntryId: id });
-  },
-
-  buildSharePayload(entryId) {
-    const id = entryId || this.data.shareEntryId;
-    const entry = (this.data.entries || []).find((item) => item._id === id);
-    const babyName = this.data.babyName || '柠檬宝宝';
-    if (!entry) {
-      return {
-        title: `${babyName}的成长日记`,
-        path: '/pkg-records/growth-diary/index',
-        query: ''
-      };
-    }
-    return {
-      title: `${babyName} · ${entry.title}`,
-      path: `/pkg-records/growth-diary/detail?id=${entry._id}`,
-      query: `id=${entry._id}`
-    };
-  },
-
-  onShareAppMessage() {
-    const payload = this.buildSharePayload();
-    return {
-      title: payload.title,
-      path: payload.path
-    };
-  },
-
-  onShareTimeline() {
-    const payload = this.buildSharePayload();
-    return {
-      title: payload.title,
-      query: payload.query
-    };
-  },
 
   onFormInput(e) {
     const { field } = e.currentTarget.dataset;

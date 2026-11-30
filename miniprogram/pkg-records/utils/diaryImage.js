@@ -1,3 +1,4 @@
+const { uploadOwnerMedia, deleteOwnerMedia } = require('../../utils/ownerMedia');
 const {
   MAX_VIDEO_DURATION_SEC,
   MAX_VIDEO_BYTES
@@ -70,12 +71,12 @@ function resolveCompressImage(compressImage) {
   throw new Error('compressImage is not available');
 }
 
-function resolveUploadFile(uploadFile) {
+function resolveUploadFile(uploadFile, babyUid) {
   if (uploadFile) return uploadFile;
-  if (typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.uploadFile === 'function') {
-    return (opts) => wx.cloud.uploadFile(opts);
-  }
-  throw new Error('uploadFile is not available');
+  return ({ cloudPath, filePath }) => {
+    const extension = cloudPath.split('.').pop();
+    return uploadOwnerMedia(babyUid, 'diary', filePath, extension);
+  };
 }
 
 function resolveGetFileInfo(getFileInfo) {
@@ -95,10 +96,7 @@ function resolveGetFileInfo(getFileInfo) {
 
 function resolveDeleteFile(deleteFile) {
   if (deleteFile) return deleteFile;
-  if (typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.deleteFile === 'function') {
-    return (opts) => wx.cloud.deleteFile(opts);
-  }
-  return async () => {};
+  return ({ fileList }) => deleteOwnerMedia(fileList);
 }
 
 async function compressToTargetSize(localPath, { compressImage, getFileInfo, qualities }) {
@@ -130,7 +128,7 @@ async function prepareAndUploadDiaryPhoto(
   { babyUid, entryKey, index, ts = Date.now(), uploadFile, compressImage, getFileInfo } = {}
 ) {
   const doCompress = resolveCompressImage(compressImage);
-  const doUpload = resolveUploadFile(uploadFile);
+  const doUpload = resolveUploadFile(uploadFile, babyUid);
   const doGetFileInfo = resolveGetFileInfo(getFileInfo);
   const { originalCloudPath, thumbCloudPath } = buildDiaryCloudPaths({
     babyUid,
@@ -196,7 +194,7 @@ async function prepareAndUploadDiaryVideo({
   }
 
   const doCompress = resolveCompressImage(compressImage);
-  const doUpload = resolveUploadFile(uploadFile);
+  const doUpload = resolveUploadFile(uploadFile, babyUid);
   const doGetFileInfo = resolveGetFileInfo(getFileInfo);
   const { videoCloudPath, coverCloudPath } = buildDiaryVideoCloudPaths({
     babyUid,

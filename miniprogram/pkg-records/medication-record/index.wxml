@@ -24,13 +24,13 @@
   </view>
   <view wx:elif="{{!medications.length}}" class="state-card">
     <view class="state-title">暂未读取到药物配置</view>
-    <view>请家人在普通模式的“我的 → 药物管理”中配置药物、每次用量和服用频次。</view>
+    <view>请在普通模式的“我的 → 药物管理”中配置药物、每次用量和服用频次。</view>
     <button class="retry-btn" bindtap="loadMedications">重新加载</button>
   </view>
   <block wx:else>
     <view wx:if="{{!medicationCards.length}}" class="state-card">
       <view class="state-title">{{dateKey === maxDate ? '今天' : '当天'}}没有用药安排</view>
-      <view>已按家人设置的用药计划显示。</view>
+      <view>已按当前用药计划显示。</view>
       <button class="retry-btn" bindtap="loadMedications">刷新记录</button>
     </view>
     <view wx:for="{{medicationCards}}" wx:key="medicationId" class="medication-card {{item.status === 'done' ? 'medication-done' : ''}}">
@@ -49,7 +49,7 @@
           <text wx:if="{{dose.checked && dose.time}}" class="dose-time">{{dose.time}}</text>
         </button>
       </view>
-      <text wx:if="{{!item.ready}}" class="configuration-hint">请家人补充用量和单位后再打卡</text>
+      <text wx:if="{{!item.ready}}" class="configuration-hint">请补充用量和单位后再打卡</text>
       <view wx:if="{{showDetails}}" class="medication-details">
         <view wx:if="{{item.ready}}">每次 {{item.dosage}} {{item.unit}}</view>
         <view>{{item.frequencyText}}</view>

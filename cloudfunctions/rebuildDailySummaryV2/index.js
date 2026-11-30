@@ -676,6 +676,10 @@ async function listBabyUids(event = {}) {
 }
 
 exports.main = async (event = {}) => {
+  const context = cloud.getWXContext();
+  if (context.OPENID || String(context.SOURCE || '').split(',').includes('wx_client')) {
+    return { ok: false, code: 'FORBIDDEN', message: '仅支持在云端执行汇总维护' };
+  }
   if (event.listBabyUids === true) {
     return listBabyUids(event);
   }

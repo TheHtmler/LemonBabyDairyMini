@@ -3,6 +3,7 @@
  * 统一导出所有工具函数，方便使用
  */
 
+const { getCurrentBabyUid: getBabyUid } = require('./babyAccount');
 const feedingUtils = require('./feedingUtils');
 const uiUtils = require('./uiUtils');
 const dataUtils = require('./dataUtils');
@@ -48,7 +49,7 @@ async function waitForAppInitialization(onProgress) {
 
 /**
  * 检查用户权限
- * @param {string} requiredRole 需要的角色 ('creator' | 'participant' | null)
+ * @param {string} requiredRole 需要的角色 ('creator' | null)
  * @returns {Promise<boolean>} 是否有权限
  */
 async function checkUserPermission(requiredRole = null) {
@@ -59,8 +60,8 @@ async function checkUserPermission(requiredRole = null) {
     await waitForAppInitialization();
     
     // 检查是否有openid
-    if (!app.globalData.openid) {
-      console.error('用户未登录');
+    if (!app.globalData.openid || !getBabyUid()) {
+      console.error('当前账号尚未验证宝宝档案归属');
       return false;
     }
     
@@ -91,7 +92,7 @@ async function getUserInfo() {
     return {
       openid: app.globalData.openid,
       userRole: app.globalData.userRole,
-      babyUid: app.globalData.babyUid,
+      babyUid: getBabyUid(),
       creatorPhone: app.globalData.creatorPhone,
       isOwner: app.globalData.isOwner,
       permission: app.globalData.permission
@@ -117,19 +118,6 @@ async function getBabyInfo() {
     console.error('获取宝宝信息失败:', error);
     return null;
   }
-}
-
-/**
- * 获取宝宝UID的统一方法
- * @returns {string|null} 宝宝UID
- */
-function getBabyUid() {
-  const app = getApp();
-  const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid');
-  if (!babyUid) {
-    console.warn('未找到宝宝UID');
-  }
-  return babyUid;
 }
 
 /**

@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('crypto');
+const { reportFilePath } = require('./reportFilePath');
 const { REPORT_MAX_PHOTOS, REPORT_RECOGNITION_VERSION, REPORT_OCR_PIPELINE_VERSION } = require('./lib/config/reportTypes');
 const { validateReportImage } = require('./imagePreprocess');
 
@@ -11,14 +12,10 @@ function validateReportFileIDs(fileIDs, babyUid, env) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(babyUid || '') || typeof env !== 'string' || !env) {
     throw Object.assign(new Error('报告图片访问环境无效'), { code: 'FORBIDDEN' });
   }
-  const expected = new RegExp('^cloud://[^/]+/custom_ocr_temp/' + babyUid + '_[0-9]+_[a-z0-9]{8}\\.jpg$');
+  const expected = new RegExp('^custom_ocr_temp/' + babyUid + '_[0-9]+_[a-z0-9]{8}\\.jpg$');
   for (const fileID of fileIDs) {
-    if (typeof fileID !== 'string' || !expected.test(fileID)) {
+    if (!expected.test(reportFilePath(fileID, env))) {
       throw Object.assign(new Error('报告图片与当前宝宝不匹配，请重新拍摄'), { code: 'FORBIDDEN' });
-    }
-    const host = new URL(fileID).host;
-    if (host !== env && !host.startsWith(env + '.')) {
-      throw Object.assign(new Error('报告图片不属于当前云环境，请重新选择'), { code: 'FORBIDDEN' });
     }
   }
   return [...fileIDs];

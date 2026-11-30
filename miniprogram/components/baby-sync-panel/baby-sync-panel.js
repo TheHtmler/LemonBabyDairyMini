@@ -4,6 +4,8 @@
 // 2. 宝宝信息编辑页（同上）
 // 3. 添加宝宝页（只收集选择，保存成功后由页面调 runImportForTarget 执行）
 // 底层 importBabyData 幂等，重复执行不会产生重复数据。
+const { getCurrentBabyUid, listAccessibleBabies } = require('../../utils/babyAccount');
+
 Component({
   properties: {
     // 同步目标宝宝；为空表示目标尚未创建（添加宝宝场景）
@@ -73,24 +75,18 @@ Component({
         if (app && app.openidReady && typeof app.openidReady.then === 'function') {
           await app.openidReady;
         }
-        const { listAccessibleBabies } = require('../../utils/babyAccount');
         // 编辑/弹层场景（showRunButton）目标是当前宝宝，必须从来源里排除；
         // targetBabyUid 属性可能因页面异步加载尚未传入，兜底取全局当前宝宝。
         // 添加宝宝场景（!showRunButton）目标尚未创建，来源为全部可访问宝宝，不排除。
         const target = !this.data.showRunButton
           ? ''
-          : (this.data.targetBabyUid
-            || (app && app.globalData && app.globalData.babyUid)
-            || wx.getStorageSync('baby_uid')
-            || '');
+          : (this.data.targetBabyUid || getCurrentBabyUid());
         const sources = (await listAccessibleBabies())
           .filter((baby) => baby.babyUid && baby.babyUid !== target);
         this._loadedTarget = target;
         this.setData({
           sources,
-          sourceNames: sources.map((baby) => (
-            baby.role === 'participant' ? `${baby.name}（参与）` : baby.name
-          )),
+          sourceNames: sources.map((baby) => baby.name),
           loading: false
         });
         this.applyPresetSource();
@@ -159,10 +155,7 @@ Component({
 
     // 「立即同步」按钮：目标取 targetBabyUid 属性，兜底全局当前宝宝
     async runImport() {
-      const app = getApp();
-      const target = this.data.targetBabyUid
-        || (app.globalData && app.globalData.babyUid)
-        || wx.getStorageSync('baby_uid');
+      const target = this.data.targetBabyUid || getCurrentBabyUid();
       if (!target) {
         wx.showToast({ title: '未找到当前宝宝', icon: 'none' });
         return false;

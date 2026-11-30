@@ -1,3 +1,6 @@
+const { uploadOwnerMedia } = require('../../utils/ownerMedia');
+const mealPickerStorage = require('../utils/mealPickerStorage');
+const { getCurrentBabyUid: getBabyUid } = require('../../utils/babyAccount');
 const RecipeModel = require('../../models/recipe');
 const FoodModel = require('../../models/food');
 const {
@@ -69,11 +72,6 @@ function buildDefaultPreview(ingredients = []) {
 }
 
 const RECIPE_INGREDIENT_PICKER_SELECTION_KEY = 'recipe_ingredient_picker_selection';
-
-function getBabyUid() {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  return app?.globalData?.babyUid || wx.getStorageSync('baby_uid') || '';
-}
 
 function toTimestamp(value) {
   if (!value) return 0;
@@ -532,7 +530,7 @@ Page({
     const selectedIds = this.data.form.ingredients
       .filter(item => !item.unavailable && item.foodId)
       .map(item => item.foodId);
-    wx.setStorageSync(RECIPE_INGREDIENT_PICKER_SELECTION_KEY, {
+    mealPickerStorage.write(RECIPE_INGREDIENT_PICKER_SELECTION_KEY, {
       schemaVersion: 1,
       foodIds: selectedIds
     });
@@ -545,12 +543,12 @@ Page({
     if (this.data.mode !== 'edit') return;
     let selection = null;
     try {
-      selection = wx.getStorageSync(RECIPE_INGREDIENT_PICKER_SELECTION_KEY);
+      selection = mealPickerStorage.read(RECIPE_INGREDIENT_PICKER_SELECTION_KEY);
     } catch (error) {
       return;
     }
     if (!selection || !Array.isArray(selection.foodIds) || !selection.foodIds.length) return;
-    wx.removeStorageSync(RECIPE_INGREDIENT_PICKER_SELECTION_KEY);
+    mealPickerStorage.remove(RECIPE_INGREDIENT_PICKER_SELECTION_KEY);
 
     await this.ensureFoodCatalog();
 
@@ -664,9 +662,7 @@ Page({
         wx.showLoading({ title: '正在上传封面', mask: true });
         loading = true;
         uploadingCover = true;
-        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${coverDraft.type}`;
-        const cloudPath = `recipe_covers/${encodeURIComponent(babyUid)}/${encodeURIComponent(operatorOpenid || 'owner')}/${fileName}`;
-        const { fileID } = await wx.cloud.uploadFile({ cloudPath, filePath: coverDraft.path });
+        const { fileID } = await uploadOwnerMedia(babyUid, 'recipe', coverDraft.path, coverDraft.type);
         if (!fileID) throw new Error('封面上传失败，请重试');
         if (!isCurrent()) return;
         coverFileId = fileID;

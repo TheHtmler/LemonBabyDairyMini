@@ -1,3 +1,4 @@
+const { getCurrentBabyUid } = require('../../utils/babyAccount');
 const KEY_PREFIX = 'recipe_last_batch_qty';
 
 function buildStorageKey(babyUid, recipeId) {
@@ -21,7 +22,7 @@ function normalizeQuantityList(ingredients = []) {
 
 function saveLastBatchQuantities(babyUid, recipeId, ingredients = []) {
   const id = String(recipeId || '').trim();
-  if (!id) return false;
+  if (!babyUid || babyUid !== getCurrentBabyUid() || !id) return false;
   const list = normalizeQuantityList(ingredients);
   if (!list.length) return false;
   try {
@@ -38,7 +39,7 @@ function saveLastBatchQuantities(babyUid, recipeId, ingredients = []) {
 
 function readLastBatchQuantities(babyUid, recipeId) {
   const id = String(recipeId || '').trim();
-  if (!id) return [];
+  if (!babyUid || babyUid !== getCurrentBabyUid() || !id) return [];
   try {
     const cached = wx.getStorageSync(buildStorageKey(babyUid, id));
     if (!cached || !Array.isArray(cached.ingredients)) return [];

@@ -1,3 +1,4 @@
+const { getCurrentBabyUid } = require('../utils/babyAccount');
 const { normalizeProteinComposition } = require('../utils/search-core/proteinComposition');
 const { invalidateSearchForBaby } = require('../utils/searchSession');
 /**
@@ -144,20 +145,17 @@ function normalizeRecipe(doc = {}) {
 }
 
 function resolveBabyUid(source = {}) {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  return source.babyUid
-    || app?.globalData?.babyUid
-    || wx.getStorageSync('baby_uid')
-    || '';
+  const babyUid = getCurrentBabyUid();
+  return source.babyUid && source.babyUid !== babyUid ? '' : babyUid;
 }
 
 function readRecipeCache(babyUid) {
-  if (!babyUid) return [];
+  if (!babyUid || babyUid !== getCurrentBabyUid()) return [];
   try {
     const raw = wx.getStorageSync(cacheKey(babyUid));
     if (!Array.isArray(raw)) return [];
     return raw
-      .filter((item) => item && item._id && (!item.status || item.status === 'active'))
+      .filter((item) => item && item._id && item.babyUid === babyUid && (!item.status || item.status === 'active'))
       .map((item) => normalizeRecipe(item));
   } catch (error) {
     console.warn('读取食谱本地缓存失败:', error);
@@ -166,10 +164,10 @@ function readRecipeCache(babyUid) {
 }
 
 function writeRecipeCache(babyUid, recipes = []) {
-  if (!babyUid) return;
+  if (!babyUid || babyUid !== getCurrentBabyUid()) return;
   try {
     const slim = (recipes || [])
-      .filter((item) => item && item._id && (!item.status || item.status === 'active'))
+      .filter((item) => item && item._id && item.babyUid === babyUid && (!item.status || item.status === 'active'))
       .map((item) => normalizeRecipe(item));
     wx.setStorageSync(cacheKey(babyUid), slim);
   } catch (error) {
@@ -314,8 +312,13 @@ class RecipeModel {
       if (!id) {
         return { success: false, message: '缺少食谱ID', data: null };
       }
+      const babyUid = getCurrentBabyUid();
+      if (!babyUid) return { success: false, message: '尚未打开宝宝档案', data: null };
       const res = await this.collection.doc(id).get();
-      return { success: true, data: res?.data ? normalizeRecipe(res.data) : null };
+      if (babyUid !== getCurrentBabyUid() || res?.data?.babyUid !== babyUid) {
+        return { success: false, message: '无权查看该食谱', data: null };
+      }
+      return { success: true, data: normalizeRecipe(res.data) };
     } catch (error) {
       return { success: false, message: error.errMsg || error.message || '查询失败', data: null };
     }
@@ -521,7 +524,6 @@ class RecipeModel {
       babyUid,
       babyUidType: typeof babyUid,
       globalBabyUid: app?.globalData?.babyUid || '',
-      storageBabyUid: wx.getStorageSync('baby_uid') || '',
       cloudEnvId: app?.globalData?.cloudEnvId || ''
     });
 
@@ -531,6 +533,7 @@ class RecipeModel {
         return { success: true, data: [], fromCache: false };
       }
 
+      if (babyUid !== getCurrentBabyUid()) return { success: false, message: '无权查看该食谱库', data: [] };
       const cached = readRecipeCache(babyUid);
       console.log('[recipe] listActiveByBaby cache', {
         size: cached.length,
@@ -595,6 +598,8 @@ class RecipeModel {
           error
         });
       }
+
+      if (babyUid !== getCurrentBabyUid()) return { success: false, message: '当前宝宝已切换', data: [] };
 
       // 云查询成功（含空列表）以云端为准，并覆盖本地缓存，避免控制台已删本地仍显示
       if (!remoteError) {

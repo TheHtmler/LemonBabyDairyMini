@@ -1,3 +1,4 @@
+const mealPickerStorage = require('../utils/mealPickerStorage');
 const FoodModel = require('../../models/food');
 const FoodIntakeRecordModel = require('../../models/foodIntakeRecord');
 const { getBabyUid } = require('../../utils/index');
@@ -80,14 +81,14 @@ function readFoodSelectionItems(value) {
 }
 
 function writeFoodSelectionIds(foodIds = [], storageKey = FOOD_PICKER_SELECTION_KEY) {
-  wx.setStorageSync(storageKey, {
+  mealPickerStorage.write(storageKey, {
     schemaVersion: 2,
     foodIds: (foodIds || []).filter(Boolean)
   });
 }
 
 function writeFoodSelectionItems(items = []) {
-  wx.setStorageSync(FOOD_PICKER_SELECTION_KEY, {
+  mealPickerStorage.write(FOOD_PICKER_SELECTION_KEY, {
     schemaVersion: 3,
     items: (items || [])
       .map(item => ({
@@ -190,7 +191,7 @@ Page({
     const selectionKey = isRecipeIngredientPicker
       ? RECIPE_INGREDIENT_PICKER_SELECTION_KEY
       : FOOD_PICKER_SELECTION_KEY;
-    const previousSelection = wx.getStorageSync(selectionKey);
+    const previousSelection = mealPickerStorage.read(selectionKey);
     this.pendingSelectedFoodIds = readFoodSelectionIds(previousSelection);
     this.pendingSelectedFoodQuantities = new Map(
       readFoodSelectionItems(previousSelection).map(item => [item.foodId, item.quantity])
@@ -228,14 +229,14 @@ Page({
       this.cartFlyerFinishTimer = null;
     }
     try {
-      wx.removeStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY);
+      mealPickerStorage.remove(FOOD_PICKER_TARGET_CONTEXT_KEY);
     } catch (error) {
       console.warn('清理食物选择目标上下文失败:', error);
     }
   },
 
   loadFoodPickerTargetContext() {
-    const context = wx.getStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY);
+    const context = mealPickerStorage.read(FOOD_PICKER_TARGET_CONTEXT_KEY);
     if (!context || context.schemaVersion !== 1) {
       this.setData({
         quantityTargetContext: null,

@@ -207,10 +207,10 @@ Page({
       wx.showLoading({ title: '提交中...', mask: true });
 
       const app = getApp();
-      const userRole = app.globalData.userRole || wx.getStorageSync('user_role') || '';
-      const babyUid = getBabyUid() || '';
+      const babyUid = getBabyUid();
+      const userRole = babyUid ? 'creator' : '';
       const userInfo = app.globalData.userInfo || wx.getStorageSync('userInfo') || {};
-      const babyInfo = app.globalData.babyInfo || wx.getStorageSync('baby_info') || {};
+      const babyInfo = babyUid && app.globalData.babyInfo?.babyUid === babyUid ? app.globalData.babyInfo : {};
       const systemInfo = wx.getSystemInfoSync ? wx.getSystemInfoSync() : {};
       const accountInfo = wx.getAccountInfoSync ? wx.getAccountInfoSync() : {};
       const pages = getCurrentPages ? getCurrentPages() : [];

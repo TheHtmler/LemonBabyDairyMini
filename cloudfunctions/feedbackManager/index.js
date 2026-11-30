@@ -105,19 +105,14 @@ async function checkText(content, openid) {
   if (code !== 0 || suggestion !== 'pass') fail('内容安全检查暂不可用，请稍后重试', 'SECURITY_CHECK_FAILED');
 }
 
-async function resolveBabyName(babyUid = '', babyName = '') {
-  const trimmedName = (babyName || '').trim();
-  if (trimmedName) {
-    return trimmedName;
-  }
-
-  const trimmedBabyUid = (babyUid || '').trim();
-  if (!trimmedBabyUid) {
-    return '';
-  }
+async function resolveBabyName(openid, babyUid, babyName) {
+  if (!babyUid) return '';
+  const creator = await db.collection('baby_owners').where({ _id: babyUid, openid }).limit(1).get();
+  if (!creator.data?.length) fail('仅宝宝档案创建者可以关联这份档案', 'FORBIDDEN');
+  if (babyName) return babyName;
 
   const res = await db.collection('baby_info').where({
-    babyUid: trimmedBabyUid
+    babyUid
   }).limit(1).get();
 
   return (res.data?.[0]?.name || '').trim();
@@ -157,7 +152,7 @@ async function submitFeedback(event = {}, openid = '') {
   if (trimmedContent.length > 500) fail('反馈内容不能超过 500 字');
   if (!FEEDBACK_TYPES.includes(type)) fail('反馈类型无效');
   await checkText(trimmedContent, openid);
-  const resolvedBabyName = await resolveBabyName(text(babyUid), text(babyName));
+  const resolvedBabyName = await resolveBabyName(openid, text(babyUid), text(babyName));
   const device = systemInfo && typeof systemInfo === 'object' ? systemInfo : {};
   const mini = miniProgramInfo && typeof miniProgramInfo === 'object' ? miniProgramInfo : {};
 

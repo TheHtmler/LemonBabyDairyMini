@@ -1,3 +1,4 @@
+const { isOwnerMedia, cachedOwnerUrl, resolveOwnerUrls, invalidateOwnerUrl } = require('./ownerMedia');
 const CACHE_KEY = 'food_image_files_v1';
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 2048;
@@ -69,6 +70,7 @@ function removeEntry(store, source) {
 }
 
 function getCachedFile(source) {
+  if (isOwnerMedia(source)) return cachedOwnerUrl(source);
   const store = getCache();
   const item = store?.items[source];
   if (!item) return '';
@@ -159,6 +161,9 @@ function pumpQueue() {
 }
 
 function loadFoodImage(source, options = {}) {
+  if (isOwnerMedia(source)) {
+    return resolveOwnerUrls([source]).then(urls => urls.get(source) || '');
+  }
   if (!/^(cloud:\/\/|https:\/\/)/.test(source)) return Promise.resolve(source);
   const local = getCachedFile(source);
   if (local) return Promise.resolve(local);
@@ -176,6 +181,7 @@ function loadFoodImage(source, options = {}) {
 }
 
 function invalidateFoodImage(source) {
+  if (isOwnerMedia(source)) return invalidateOwnerUrl(source);
   const store = getCache();
   if (store && removeEntry(store, source)) scheduleFlush();
 }

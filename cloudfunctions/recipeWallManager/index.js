@@ -48,14 +48,14 @@ function clampPage(page, pageSize) {
   return { page: safePage, pageSize: safeSize, skip: (safePage - 1) * safeSize };
 }
 
-async function deleteFiles(fileList = []) {
-  const list = [...new Set((fileList || []).filter(Boolean))];
-  if (!list.length) return;
-  try {
-    await cloud.deleteFile({ fileList: list });
-  } catch (error) {
-    console.error('deleteFiles failed', error);
-  }
+function recipeWallImageIds(data) {
+  return [data.coverFileId, ...data.steps.map(step => step.imageFileId)].filter(Boolean);
+}
+
+function isRecipeWallImage(fileId) {
+  const env = cloud.getWXContext().ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE;
+  const match = typeof fileId === 'string' && /^cloud:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)?)\/recipe-wall\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.exec(fileId);
+  return !!(env && match && (match[1] === env || match[1].startsWith(env + '.')));
 }
 
 function securityError(code, message) {
@@ -232,6 +232,7 @@ async function countLikes(postId) {
 async function saveDraft(event, openid) {
   const normalized = normalizeDraftPayload(event);
   if (!normalized.ok) return { ok: false, message: normalized.message };
+  if (!recipeWallImageIds(normalized.data).every(isRecipeWallImage)) return { ok: false, message: '仅支持食谱墙专用图片' };
 
   const postId = String(event.postId || '').trim();
   const payload = {
@@ -289,10 +290,8 @@ async function publish(event, openid) {
     }
   }
 
-  const fileIds = [
-    data.coverFileId,
-    ...data.steps.map((step) => step.imageFileId).filter(Boolean)
-  ];
+  const fileIds = recipeWallImageIds(data);
+  if (!fileIds.every(isRecipeWallImage)) return { ok: false, message: '仅支持食谱墙专用图片' };
 
   try {
     const textBlob = [
@@ -309,10 +308,7 @@ async function publish(event, openid) {
       await checkImage(fileID);
     }
   } catch (error) {
-    // 从草稿发布失败时保留云文件，避免草稿图片被删
-    if (!existing) {
-      await deleteFiles(fileIds);
-    }
+    // 提交方可能引用其他人的图片，审核失败时不按客户端提交的文件列表删除。
     if (error.code === 'TEXT_SECURITY_VIOLATION' || error.code === 'IMAGE_SECURITY_VIOLATION') {
       return { ok: false, message: '含有违规内容，请修改后再发', code: error.code };
     }

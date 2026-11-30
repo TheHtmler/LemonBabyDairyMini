@@ -1,0 +1,4 @@
+{
+  "read": "/^food-illustrations\\//.test(resource.path) || /^powder_catalog_images\\//.test(resource.path) || /^app_config_images\\//.test(resource.path)",
+  "write": "auth != null && (resource.openid == auth.openid || resource.openid == auth.uid) && (/^powder_catalog_images\\//.test(resource.path) || /^app_config_images\\//.test(resource.path) || /^custom_ocr_temp\\//.test(resource.path) || /^nutrition_recognition\\//.test(resource.path))"
+}

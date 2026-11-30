@@ -16,7 +16,7 @@ function sourceNames(query) {
 function whereFor(db, name, babyUid) {
   const _ = db.command;
   if (name === 'systemFood') return _.or([{ sourceType: 'system' }, { ownerType: 'system' }, { isSystem: true }]);
-  if (name === 'privateFood') return _.and([_.or([{ babyUid }, { sharedBabyUids: _.in([babyUid]) }]), { sourceType: _.neq('system'), ownerType: _.neq('system'), isSystem: _.neq(true) }]);
+  if (name === 'privateFood') return { babyUid, sourceType: _.neq('system'), ownerType: _.neq('system'), isSystem: _.neq(true) };
   if (name === 'systemPowder') return { sourceType: 'system' };
   return { babyUid };
 }

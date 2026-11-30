@@ -1,3 +1,4 @@
+const mealPickerStorage = require('../utils/mealPickerStorage');
 const RecipeModel = require('../../models/recipe');
 const FoodModel = require('../../models/food');
 const { getBabyUid } = require('../../utils/index');
@@ -32,8 +33,8 @@ const RECIPE_BATCH_EDIT_CONTEXT_KEY = 'meal_recipe_batch_edit_context';
 
 function readRecipeBatchEditContext() {
   try {
-    const context = wx.getStorageSync(RECIPE_BATCH_EDIT_CONTEXT_KEY);
-    wx.removeStorageSync(RECIPE_BATCH_EDIT_CONTEXT_KEY);
+    const context = mealPickerStorage.read(RECIPE_BATCH_EDIT_CONTEXT_KEY);
+    mealPickerStorage.remove(RECIPE_BATCH_EDIT_CONTEXT_KEY);
     if (!context || context.schemaVersion !== 1) return null;
     return {
       localId: context.localId || '',
@@ -60,7 +61,7 @@ function readRecipeBatchTargetContext() {
     dayPremiumProtein: 0
   };
   try {
-    const context = wx.getStorageSync(RECIPE_DAY_PROTEIN_CONTEXT_KEY);
+    const context = mealPickerStorage.read(RECIPE_DAY_PROTEIN_CONTEXT_KEY);
     if (!context || (context.schemaVersion !== 1 && context.schemaVersion !== 2)) {
       return empty;
     }
@@ -348,7 +349,7 @@ Page({
       return;
     }
 
-    if (babyUid && recipe.babyUid && recipe.babyUid !== babyUid) {
+    if (!babyUid || babyUid !== getBabyUid() || recipe.babyUid !== babyUid) {
       this.setData({ loading: false });
       wx.showToast({ title: '无权使用该食谱', icon: 'none' });
       setTimeout(() => wx.navigateBack(), 300);
@@ -960,7 +961,7 @@ Page({
 
     const editContext = this._editContext || null;
     const batchWeightG = intake.measurement?.batchWeightG || batch.totalWeightG;
-    wx.setStorageSync(RECIPE_PICKER_SELECTION_KEY, {
+    mealPickerStorage.write(RECIPE_PICKER_SELECTION_KEY, {
       items: [{
         localId: editContext?.localId
           || `meal_recipe_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

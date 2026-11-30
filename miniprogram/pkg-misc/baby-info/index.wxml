@@ -127,35 +127,6 @@
       </view>
     </view>
 
-    <!-- 联系方式（创建者必填） -->
-    <!-- 邀请码信息（仅创建者可见）-->
-    <view class="form-group" wx:if="{{userRole === 'creator' && showInviteCode}}">
-      <view class="form-title">邀请码信息</view>
-      
-      <view class="invite-card">
-        <view class="invite-header">
-          <view class="invite-icon">🎯</view>
-          <view class="invite-title">分享邀请码</view>
-        </view>
-        
-        <view class="invite-code-display">
-          <text class="invite-code-text">{{babyInfo.inviteCode}}</text>
-          <button class="copy-btn" data-text="{{babyInfo.inviteCode}}" bindtap="onCopyInviteCode">复制</button>
-        </view>
-        
-        <view class="invite-actions">
-          <button class="share-btn" bindtap="onShareInviteCode">微信分享</button>
-          <button class="refresh-btn" bindtap="onRefreshInviteCode">刷新邀请码</button>
-        </view>
-        
-        <view class="invite-tip">
-          <text>• 邀请码有效期30天</text>
-          <text>• 家人可通过此邀请码加入宝宝记录</text>
-          <text>• 可随时刷新生成新的邀请码</text>
-        </view>
-      </view>
-    </view>
-
     <!-- 从其他宝宝同步数据（存在其他可访问宝宝时显示；一次性复制，复制后数据隔离） -->
     <baby-sync-panel
       id="syncPanel"

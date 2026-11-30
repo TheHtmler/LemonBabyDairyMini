@@ -5,7 +5,7 @@ const { requestReportOcr, resolveReportDeadline } = require('./customOcrClient')
 const { REPORT_OCR_TYPES, REPORT_OCR_TIMING, REPORT_RECOGNITION_VERSION } = require('./lib/config/reportTypes');
 const { getAiPolicy, resolveModelPolicy, usageStatus, reserveInvocation, markDispatched, completeInvocation } = require('./lib/ai');
 const { readReportQuota } = require('./lib/ai/nutritionQuota');
-const { handleOriginalImages } = require('./originalImages');
+const { assertBabyAccess, handleOriginalImages } = require('./originalImages');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const accessDb = cloud.database();
@@ -34,9 +34,8 @@ function reportFailureDetails(error = {}) {
 }
 
 async function reportAccess(openid, babyUid, checkQuota = false) {
-  if (!openid || !/^[A-Za-z0-9_-]{1,128}$/.test(babyUid || '')) {
-    throw Object.assign(new Error('请先登录并选择宝宝'), { code: 'FORBIDDEN' });
-  }
+  const db = modelDatabase();
+  await assertBabyAccess(db, openid, babyUid);
   const response = await accessDb.collection('feature_flags').where({ key: 'report_ocr_access' }).limit(1).get();
   const config = response.data?.[0] || {};
   const scope = config.scope === 'all' ? 'all' : 'whitelist';
@@ -44,13 +43,6 @@ async function reportAccess(openid, babyUid, checkQuota = false) {
     : String(config.allowOpenids || '').split(/[\n,，\s]+/);
   const allowed = scope === 'all' || openids.some(value => String(value).trim() === openid);
   if (!allowed) return { allowed: false, scope, reasonCode: 'OCR_NOT_ALLOWED', message: config.message || ACCESS_MESSAGE };
-  const db = modelDatabase();
-  let authorized = false;
-  for (const collection of ['baby_creators', 'baby_participants']) {
-    const membership = await db.collection(collection).where({ _openid: openid, babyUid }).limit(1).get();
-    if (membership.data?.length) { authorized = true; break; }
-  }
-  if (!authorized) throw Object.assign(new Error('无权访问该宝宝的检测报告'), { code: 'FORBIDDEN' });
   const policy = await resolveModelPolicy(db, 'report', process.env, false);
   if (!policy.available) return { allowed: false, scope, reasonCode: policy.unavailableReason,
     message: policy.unavailableMessage || '请管理员启用报告 OCR 模型' };
@@ -79,7 +71,7 @@ exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext();
   let reservation; let db; let dispatched = false; let output; let temporaryFileIDs = [];
   try {
-    if (['originalsCapabilities', 'prepareOriginals', 'getOriginals', 'deleteReportWithOriginals'].includes(action)) {
+    if (['originalsCapabilities', 'discardOriginalUploads', 'getOriginals', 'deleteReportWithOriginals'].includes(action)) {
       const env = cloud.getWXContext().ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE;
       return await handleOriginalImages({ event, cloud, db: modelDatabase(), openid: OPENID, env });
     }

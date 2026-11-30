@@ -19,6 +19,10 @@ async function paginate(collection, handler, pageSize = 100) {
 }
 
 exports.main = async (event = {}) => {
+  const context = cloud.getWXContext();
+  if (context.OPENID || String(context.SOURCE || '').split(',').includes('wx_client')) {
+    return { ok: false, code: 'FORBIDDEN', message: '仅支持在云端执行食物类型迁移' };
+  }
   const dryRun = event.dryRun !== false;
   const updateFoods = event.updateFoods !== false;
   const updateRecords = event.updateRecords !== false;

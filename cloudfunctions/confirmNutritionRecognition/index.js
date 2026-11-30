@@ -114,7 +114,7 @@ function createConfirmationHandler({ db, context, now = Date.now }) {
         if (session.purpose === 'preview' && session.mode !== 'powder_label') {
           for (const candidate of session.binding.reviewedCandidates || []) {
             const current = await getDocument(tx, 'food_catalog', candidate.itemId);
-            if (current && current.babyUid !== session.babyUid && !(current.sharedBabyUids || []).includes(session.babyUid)) fail('COMPARISON_STALE', '相近资料的可见范围已变化，请重新核对');
+            if (current && current.babyUid !== session.babyUid) fail('COMPARISON_STALE', '相近资料的可见范围已变化，请重新核对');
             const match = current && findDuplicates([current], session.confirmedIdentity, 'food');
             if (match && match.exact.length) fail('VALIDATION_FAILED', '已有资料的身份已更新，请查看已有资料');
             if (match && match.possible.length && (match.possible[0].revision !== candidate.revision || match.possible[0].identityKey !== candidate.identityKey)) fail('COMPARISON_STALE', '相近资料已变化，请重新核对');

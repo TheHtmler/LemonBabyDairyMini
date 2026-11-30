@@ -5,6 +5,13 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const VIOLATION_MESSAGE = '头像含有违规内容，请更换后再试';
 const CHECK_FAILED_MESSAGE = '头像安全检测失败，请稍后重试';
 
+function avatarBabyUid(fileId, env) {
+  if (typeof fileId !== 'string' || !env) return '';
+  const match = /^cloud:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)?)\/creator-media\/([A-Za-z0-9_-]{1,128})\/avatar\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,160}$/.exec(fileId);
+  if (!match || (match[1] !== env && !match[1].startsWith(env + '.'))) return '';
+  return match[2];
+}
+
 function inferContentType(fileID = '') {
   const lower = String(fileID || '').toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
@@ -29,7 +36,7 @@ function isSecurityViolation(errorOrResult = {}) {
 }
 
 exports.main = async (event = {}) => {
-  const { OPENID } = cloud.getWXContext();
+  const { OPENID, ENV } = cloud.getWXContext();
   const avatarFileId = event.avatarFileId || event.fileID || '';
 
   if (!OPENID) {
@@ -38,6 +45,13 @@ exports.main = async (event = {}) => {
   if (!avatarFileId) {
     return { ok: false, code: 'MISSING_FILE', message: '缺少头像文件' };
   }
+
+  const babyUid = avatarBabyUid(avatarFileId, ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE);
+  if (!babyUid || babyUid !== event.babyUid) {
+    return { ok: false, code: 'FORBIDDEN', message: '头像不属于当前宝宝或云环境' };
+  }
+  const owners = await cloud.database().collection('baby_owners').where({ _id: babyUid, openid: OPENID }).limit(1).get();
+  if (!owners.data?.length) return { ok: false, code: 'FORBIDDEN', message: '仅创建者可以更新宝宝头像' };
 
   let fileContent;
   try {

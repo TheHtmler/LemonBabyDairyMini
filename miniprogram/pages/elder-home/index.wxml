@@ -15,7 +15,7 @@
     </button>
   </view>
 
-  <view wx:if="{{saved}}" class="elder-saved" role="status">✓ 记录已更新，家人也能看到</view>
+  <view wx:if="{{saved}}" class="elder-saved" role="status">✓ 记录已更新</view>
 
   <view wx:if="{{activeTab === 'entry'}}" class="elder-entry-panel">
     <view class="elder-section-heading">
@@ -44,7 +44,7 @@
     <view class="elder-records-heading">
       <view>
         <text class="elder-section-title">今天的记录</text>
-        <text class="elder-section-hint">{{today}} · 全家共享</text>
+        <text class="elder-section-hint">{{today}}</text>
       </view>
       <button class="elder-refresh" plain bindtap="loadRecords" disabled="{{loading}}">{{loading ? '刷新中…' : '刷新'}}</button>
     </view>
@@ -61,12 +61,11 @@
     </view>
     <view wx:elif="{{loading && !records.length}}" class="elder-status" role="status">
       <text class="elder-status-title">正在读取今天的记录…</text>
-      <text class="elder-status-hint">稍等一下，家人的记录也会一起显示</text>
     </view>
     <view wx:elif="{{!visibleRecords.length}}" class="elder-status">
       <text class="elder-empty-mark" aria-hidden="true">＋</text>
       <text class="elder-status-title">{{selectedRecordType === 'all' ? '今天还没有记录' : '今天还没有' + selectedRecordLabel + '记录'}}</text>
-      <text class="elder-status-hint">{{selectedRecordType === 'other' ? '睡眠、治疗等记录会显示在这里' : '记下一笔，家人就能一起看到了'}}</text>
+      <text class="elder-status-hint">{{selectedRecordType === 'other' ? '睡眠、治疗等记录会显示在这里' : '记下宝宝今天的第一笔记录'}}</text>
       <button class="elder-empty-action" plain data-tab="entry" bindtap="switchTab">去记一笔</button>
     </view>
     <view wx:if="{{visibleRecords.length}}" class="elder-records">

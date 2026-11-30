@@ -176,12 +176,7 @@ function validateDiaryPayload(payload = {}) {
 }
 
 function canEditDiaryEntry(entry = {}, actor = {}) {
-  const openid = String(actor.openid || '').trim();
-  if (!openid) return false;
-  const author = String(entry.createdByOpenid || '').trim();
-  if (author && author === openid) return true;
-  if (entry.legacy && !author && actor.isCreator) return true;
-  return false;
+  return !!(actor.openid && actor.isCreator && actor.babyUid && entry.babyUid === actor.babyUid);
 }
 
 function mapMilestoneToDiary(milestone = {}) {

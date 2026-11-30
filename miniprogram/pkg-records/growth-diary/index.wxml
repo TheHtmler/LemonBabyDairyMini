@@ -3,7 +3,7 @@
     <view class="empty-state access-denied">
       <text class="empty-emoji">🍋</text>
       <text class="empty-text">{{accessDeniedTitle || '无权限访问'}}</text>
-      <text class="empty-tip">{{accessDeniedSubtitle || '你还不是该家庭成员，无法查看成长日记。'}}</text>
+      <text class="empty-tip">{{accessDeniedSubtitle || '仅宝宝档案创建者可以查看成长日记。'}}</text>
     </view>
   </block>
 
@@ -59,12 +59,6 @@
           <view class="timeline-publish" wx:if="{{item.publishMetaText}}">{{item.publishMetaText}}</view>
 
           <view class="timeline-actions">
-            <button
-              class="link-btn share-btn"
-              open-type="share"
-              data-id="{{item._id}}"
-              catchtap="prepareShare"
-            >分享</button>
             <block wx:if="{{item.canEdit}}">
               <view class="link-btn" data-id="{{item._id}}" catchtap="openEditForm">编辑</view>
               <view class="link-btn danger" data-id="{{item._id}}" catchtap="confirmDelete">删除</view>
@@ -163,7 +157,7 @@
       <text class="modal-title">先设置家庭角色</text>
       <text class="modal-close" catchtap="closeRoleModal">返回</text>
     </view>
-    <view class="role-tip">进入成长日记前，请先选择或自定义你的家庭角色（最多 {{maxRoleLen}} 个字），方便成员认出是谁发布的。</view>
+    <view class="role-tip">进入成长日记前，请先选择或自定义你的家庭角色（最多 {{maxRoleLen}} 个字），用于日记署名。</view>
     <view class="role-presets">
       <view
         class="role-chip {{selectedRolePreset === item ? 'active' : ''}}"

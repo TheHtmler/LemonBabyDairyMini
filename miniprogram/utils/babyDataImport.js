@@ -4,6 +4,8 @@
 // 食谱看名称，分类看 normalizedName，奶粉看 id/sourceSystemPowderId/名称；
 // 中途失败或重复执行不会产生重复数据。
 
+const { ensureBabyOwner, getCurrentBabyUid, listAccessibleBabies } = require('./babyAccount');
+
 const IMPORT_TYPE_LABELS = {
   foods: '食物库',
   recipes: '食谱',
@@ -297,6 +299,9 @@ async function importBabyData(sourceBabyUid, targetBabyUid, types = {}, options 
   if (!sourceBabyUid || !targetBabyUid || sourceBabyUid === targetBabyUid) {
     throw new Error('导入来源或目标宝宝无效');
   }
+  if (targetBabyUid !== getCurrentBabyUid() || !await ensureBabyOwner(sourceBabyUid)) {
+    throw new Error('仅可在自己创建的宝宝档案之间导入数据');
+  }
   const strategy = options.conflictStrategy === 'overwrite' ? 'overwrite' : 'skip';
   const enabled = (key) => types[key] !== undefined ? !!types[key] : DEFAULT_IMPORT_TYPES.includes(key);
   const summary = {};
@@ -379,7 +384,6 @@ async function getLibraryUpdateHints(targetBabyUid, collectionName) {
   if (!loggedSourceUids.length) return [];
 
   try {
-    const { listAccessibleBabies } = require('./babyAccount');
     const sources = (await listAccessibleBabies())
       .filter((baby) => loggedSourceUids.includes(baby.babyUid));
     const db = getDb();

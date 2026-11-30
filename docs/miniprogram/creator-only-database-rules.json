@@ -1,0 +1,95 @@
+[
+  {
+    "collections": [
+      "baby_owners",
+      "baby_legacy_media_owners",
+      "search_query_sessions",
+      "ai_search_requests",
+      "ai_usage_counters",
+      "nutrition_recognition_sessions",
+      "baby_participants",
+      "participant_unbind_logs"
+    ],
+    "rule": {
+      "read": false,
+      "write": false
+    }
+  },
+  {
+    "collections": [
+      "baby_creators"
+    ],
+    "rule": {
+      "read": "auth.openid != null && doc._openid == auth.openid",
+      "create": false,
+      "update": "auth.openid != null && doc._openid == auth.openid && (request.data.babyUid == undefined || request.data.babyUid == doc.babyUid) && (request.data._openid == undefined || request.data._openid == doc._openid)",
+      "delete": false
+    }
+  },
+  {
+    "collections": [
+      "baby_info",
+      "baby_reports",
+      "baby_reports_v2",
+      "feeding_records",
+      "feeding_records_v2",
+      "food_intake_records",
+      "food_categories",
+      "medication_records",
+      "treatment_records",
+      "bowel_records",
+      "water_records",
+      "sleep_records",
+      "growth_records",
+      "growth_records_v2",
+      "growth_curve_points",
+      "growth_milestones",
+      "growth_diary",
+      "medications",
+      "nutrition_settings",
+      "milk_nutrition_profiles",
+      "recipe_catalog",
+      "daily_summary_v2",
+      "day_calendar_marks"
+    ],
+    "rule": {
+      "read": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid",
+      "create": "auth.openid != null && get(`database.baby_owners.${request.data.babyUid}`).openid == auth.openid",
+      "update": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid && (request.data.babyUid == undefined || request.data.babyUid == doc.babyUid)",
+      "delete": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid"
+    }
+  },
+  {
+    "collections": [
+      "food_catalog"
+    ],
+    "rule": {
+      "read": "(doc.sourceType == 'system' && doc.status == 'active') || (auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid)",
+      "create": "auth.openid != null && get(`database.baby_owners.${request.data.babyUid}`).openid == auth.openid && request.data.sourceType != 'system' && request.data.ownerType != 'system' && request.data.isSystem != true",
+      "update": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid && (request.data.babyUid == undefined || request.data.babyUid == doc.babyUid) && request.data.sourceType != 'system' && request.data.ownerType != 'system' && request.data.isSystem != true",
+      "delete": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid"
+    }
+  },
+  {
+    "collections": [
+      "feeding_reminders"
+    ],
+    "rule": {
+      "read": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid",
+      "create": "auth.openid != null && get(`database.baby_owners.${request.data.babyUid}`).openid == auth.openid && request.data.openid == auth.openid",
+      "update": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid && (request.data.babyUid == undefined || request.data.babyUid == doc.babyUid) && (request.data.openid == undefined || request.data.openid == auth.openid)",
+      "delete": "auth.openid != null && get(`database.baby_owners.${doc.babyUid}`).openid == auth.openid"
+    }
+  },
+  {
+    "collections": [
+      "audit_logs"
+    ],
+    "rule": {
+      "read": false,
+      "create": "auth.openid != null && get(`database.baby_owners.${request.data.babyUid}`).openid == auth.openid",
+      "update": false,
+      "delete": false
+    }
+  }
+]

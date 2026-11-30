@@ -100,17 +100,6 @@
   line-height: 1.4;
 }
 
-.share-hint {
-  margin-top: 24rpx;
-  padding: 0 8rpx;
-  text-align: center;
-}
-
-.share-hint-text {
-  font-size: 24rpx;
-  color: #9b7a00;
-}
-
 .empty-card {
   padding: 80rpx 28rpx;
   text-align: center;

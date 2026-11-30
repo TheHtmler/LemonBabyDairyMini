@@ -1,12 +1,8 @@
+const { getCurrentBabyUid: getBabyUid } = require('../../utils/babyAccount');
 const RecipeModel = require('../../models/recipe');
 const { isElderMode } = require('../../utils/elderMode');
 const { matchRecipeBySearch } = require('../../utils/recipeNutritionUtils');
 const { readRecipeCache } = RecipeModel;
-
-function getBabyUid() {
-  const app = typeof getApp === 'function' ? getApp() : null;
-  return app?.globalData?.babyUid || wx.getStorageSync('baby_uid') || '';
-}
 
 function mapRecipeListItem(recipe = {}) {
   const ingredientTags = (recipe.ingredients || [])

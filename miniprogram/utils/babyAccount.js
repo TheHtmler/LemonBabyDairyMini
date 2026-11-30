@@ -3,6 +3,13 @@
 // 跨宝宝迁移数据请使用 utils/babyDataImport.js 的一次性导入。
 const { conditionLabel } = require('./babyBindings');
 const { formatBabyAgeText } = require('./babyAgeDisplay');
+const { readAllQuery } = require('./readAllQuery');
+
+const verifiedOwners = new Map();
+
+function clearOwnerVerifications() {
+  verifiedOwners.clear();
+}
 
 function getAppSafe() {
   return typeof getApp === 'function' ? getApp() : null;
@@ -18,12 +25,13 @@ function getDb() {
 
 function getOpenid() {
   const app = getAppSafe();
-  return app?.globalData?.openid || wx.getStorageSync('openid') || '';
+  return app?.globalData?.openid || '';
 }
 
 function getCurrentBabyUid() {
   const app = getAppSafe();
-  return app?.globalData?.babyUid || wx.getStorageSync('baby_uid') || '';
+  const babyUid = app?.globalData?.babyUid;
+  return babyUid && app.verifiedBabyUid === babyUid ? babyUid : '';
 }
 
 async function findBabyInfo(db, babyUid) {
@@ -32,43 +40,65 @@ async function findBabyInfo(db, babyUid) {
   return (res.data && res.data[0]) || null;
 }
 
-async function canWriteBaby(babyUid) {
+// 云端核对微信身份及原始创建关系，并为旧档案补齐按宝宝查询的所有权标记。
+async function ensureBabyOwner(babyUid) {
   const openid = getOpenid();
-  if (!babyUid || !openid) return false;
+  if (!openid || !babyUid) return false;
+  const key = JSON.stringify([openid, babyUid]);
+  if (verifiedOwners.has(key)) return verifiedOwners.get(key);
+  const verification = wx.cloud.callFunction({
+    name: 'ensureBabyOwner',
+    data: { babyUid }
+  }).then(({ result }) => result?.ok === true);
+  verifiedOwners.set(key, verification);
   try {
-    const db = getDb();
-    const [creatorRes, participantRes] = await Promise.all([
-      db.collection('baby_creators').where({ _openid: openid, babyUid }).limit(1).get(),
-      db.collection('baby_participants').where({ _openid: openid, babyUid }).limit(1).get()
-    ]);
-    return !!((creatorRes.data && creatorRes.data.length) || (participantRes.data && participantRes.data.length));
+    const allowed = await verification;
+    if (!allowed) verifiedOwners.delete(key);
+    return allowed;
   } catch (error) {
-    console.warn('检查宝宝写入权限失败:', error);
+    verifiedOwners.delete(key);
+    throw error;
+  }
+}
+
+async function canWriteBaby(babyUid) {
+  try {
+    return await ensureBabyOwner(babyUid);
+  } catch (error) {
+    console.warn('检查宝宝归属失败:', error);
     return false;
   }
 }
 
-async function listAccessibleBabies() {
+// 少量早期档案只有 baby_info 的原始创建人，由云端排除冲突后补入候选。
+async function listCreatorBindings() {
   const openid = getOpenid();
   if (!openid) return [];
   const db = getDb();
-  const [creatorRes, participantRes] = await Promise.all([
-    db.collection('baby_creators').where({ _openid: openid }).limit(20).get(),
-    db.collection('baby_participants').where({ _openid: openid }).limit(20).get()
+  const [creatorRows, legacy] = await Promise.all([
+    readAllQuery(db.collection('baby_creators').where({ _openid: openid })),
+    wx.cloud.callFunction({ name: 'ensureBabyOwner', data: { action: 'listLegacy' } })
   ]);
-  const bindings = [];
-  (creatorRes.data || []).forEach((item) => {
-    if (item.babyUid) bindings.push({ babyUid: item.babyUid, role: 'creator' });
-  });
-  (participantRes.data || []).forEach((item) => {
-    if (item.babyUid && !bindings.some((binding) => binding.babyUid === item.babyUid)) {
-      bindings.push({ babyUid: item.babyUid, role: 'participant' });
-    }
-  });
+  if (!legacy.result?.ok || !Array.isArray(legacy.result.babyUids)) {
+    throw new Error('读取宝宝档案失败，请重试');
+  }
+  const bindings = new Map();
+  for (const row of creatorRows.data) {
+    if (row.babyUid) bindings.set(row.babyUid, row);
+  }
+  for (const babyUid of legacy.result.babyUids) {
+    if (babyUid && !bindings.has(babyUid)) bindings.set(babyUid, { babyUid });
+  }
+  return Array.from(bindings.values());
+}
 
+async function listAccessibleBabies() {
+  const db = getDb();
+  const bindings = await listCreatorBindings();
   const babies = [];
-  for (const binding of bindings) {
-    const info = await findBabyInfo(db, binding.babyUid);
+  for (const { babyUid } of bindings) {
+    if (!await ensureBabyOwner(babyUid)) continue;
+    const info = await findBabyInfo(db, babyUid);
     if (!info) continue;
     const ageText = info.birthday ? formatBabyAgeText(info.birthday) : '';
     babies.push({
@@ -81,43 +111,26 @@ async function listAccessibleBabies() {
       gender: info.gender || '',
       avatarUrl: info.avatarUrl || '',
       avatarFileId: info.avatarFileId || '',
-      role: binding.role
+      role: 'creator'
     });
   }
   return babies;
 }
 
-function switchToBaby(baby = {}) {
-  const babyUid = baby.babyUid || '';
-  if (!babyUid) return;
+async function switchToBaby(baby = {}) {
   const app = getAppSafe();
-  const role = baby.role === 'participant' ? 'participant' : 'creator';
-  const previousBabyUid = app?.globalData?.babyUid || wx.getStorageSync('baby_uid') || '';
-  wx.setStorageSync('baby_uid', babyUid);
-  wx.setStorageSync('user_role', role);
-  wx.setStorageSync('has_selected_role', true);
-  wx.removeStorageSync('account_logged_out');
-  if (previousBabyUid && previousBabyUid !== babyUid) {
-    // 清掉旧宝宝的信息缓存，避免 getBabyInfo 继续返回上一个宝宝的姓名/头像
-    const cached = wx.getStorageSync('baby_info');
-    if (cached && cached.babyUid && cached.babyUid !== babyUid) {
-      wx.removeStorageSync('baby_info');
-    }
-    if (app?.globalData?.babyInfo && app.globalData.babyInfo.babyUid !== babyUid) {
-      app.globalData.babyInfo = null;
-    }
-  }
-  if (app) {
-    app.globalData.babyUid = babyUid;
-    app.globalData.userRole = role;
-    app.globalData.isOwner = role === 'creator';
-    app.globalData.permission = true;
-  }
+  const babyUid = baby.babyUid;
+  if (!app || !babyUid || baby.role === 'participant' || !await canWriteBaby(babyUid)) return false;
+  app.activateCreatorBaby(babyUid);
+  return true;
 }
 
 module.exports = {
+  clearOwnerVerifications,
   getCurrentBabyUid,
   canWriteBaby,
+  ensureBabyOwner,
+  listCreatorBindings,
   listAccessibleBabies,
   switchToBaby
 };

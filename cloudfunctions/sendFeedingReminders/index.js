@@ -53,12 +53,35 @@ async function markReminder(id, data) {
   });
 }
 
+async function recipientOwnsBaby(openid, babyUid) {
+  if (typeof babyUid !== 'string' || !babyUid) return false;
+  const owners = await db.collection('baby_owners').where({ _id: babyUid }).limit(1).get();
+  if (owners.data?.length) return owners.data[0].openid === openid;
+
+  // 未升级客户端的创建者可能还没有归属索引；有冲突的旧绑定不能用于发送提醒。
+  for (const collection of ['baby_creators', 'baby_info']) {
+    const records = db.collection(collection);
+    const first = await records.where({ babyUid }).limit(1).get();
+    if (!first.data?.length) continue;
+    if (first.data[0]._openid !== openid) return false;
+    if (collection === 'baby_info') {
+      const participant = await db.collection('baby_participants').where({ babyUid, _openid: openid }).limit(1).get();
+      if (participant.data?.length) return false;
+    }
+    const others = await records.where({ babyUid, _openid: _.neq(openid) }).limit(1).get();
+    return !others.data?.length;
+  }
+  return false;
+}
+
 exports.main = async (event = {}) => {
   const now = new Date();
+  const { OPENID } = cloud.getWXContext();
   const limit = Math.max(1, Math.min(Number(event.limit) || MAX_BATCH_SIZE, MAX_BATCH_SIZE));
   const collection = db.collection('feeding_reminders');
   const remindersRes = await collection
     .where({
+      ...(OPENID ? { openid: OPENID } : {}),
       type: 'feedingReminder',
       status: 'pending',
       used: false,
@@ -85,6 +108,13 @@ exports.main = async (event = {}) => {
         used: false,
         lastError: 'missing openid or templateId'
       });
+      continue;
+    }
+
+    // 已订阅的旧提醒在发送前也要核对收件人的档案权限。
+    if (!await recipientOwnsBaby(reminder.openid, reminder.babyUid)) {
+      await markReminder(id, { status: 'cancelled', invalidReason: '仅宝宝档案创建者可接收提醒' });
+      summary.skipped += 1;
       continue;
     }
 

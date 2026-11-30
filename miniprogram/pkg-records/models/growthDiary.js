@@ -54,12 +54,12 @@ class GrowthDiaryModel {
     }
   }
 
-  async getById(id) {
-    if (!id) return null;
+  async getById(id, babyUid) {
+    if (!id || !babyUid) return null;
 
     try {
-      const res = await this.collection.doc(id).get();
-      return res?.data || null;
+      const res = await this.collection.where({ _id: id, babyUid }).limit(1).get();
+      return res.data[0] || null;
     } catch (error) {
       console.error('查询成长日记详情失败:', error);
       return null;
@@ -114,7 +114,7 @@ class GrowthDiaryModel {
       return { success: false, message: '缺少记录信息' };
     }
 
-    const entry = await this.getById(id);
+    const entry = await this.getById(id, babyUid);
     if (!entry || entry.babyUid !== babyUid) {
       return { success: false, message: '记录不存在' };
     }
@@ -158,7 +158,7 @@ class GrowthDiaryModel {
       return { success: false, message: '缺少记录信息' };
     }
 
-    const entry = await this.getById(id);
+    const entry = await this.getById(id, babyUid);
     if (!entry || entry.babyUid !== babyUid) {
       return { success: false, message: '记录不存在' };
     }

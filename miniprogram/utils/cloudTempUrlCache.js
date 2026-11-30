@@ -4,6 +4,8 @@
  * maxAge 只影响 CDN 临时链有效期，不能省 API 次数；省次数靠本缓存。
  */
 
+const { isOwnerMedia, cachedOwnerUrl, resolveOwnerUrls, invalidateOwnerUrl } = require('./ownerMedia');
+
 const CACHE_STORAGE_KEY = 'cloud_temp_url_cache_v1';
 const DEFAULT_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 天，略短于 maxAge 7 天
 const DEFAULT_MAX_AGE_SEC = 604800;
@@ -28,6 +30,7 @@ function writeCacheStore(store) {
 
 function getCachedUrl(fileId, now = Date.now()) {
   if (!fileId) return '';
+  if (isOwnerMedia(fileId)) return cachedOwnerUrl(fileId);
   const store = readCacheStore();
   const entry = store[fileId];
   if (!entry || !entry.url || !entry.expiresAt || entry.expiresAt <= now) {
@@ -68,13 +71,20 @@ async function resolveCloudTempUrls(fileIds = [], options = {}) {
     )
   );
 
-  const result = new Map();
-  if (!uniqueIds.length) return result;
+  let result = new Map();
+  const privateIds = uniqueIds.filter(isOwnerMedia);
+  if (privateIds.length) {
+    try {
+      result = await resolveOwnerUrls(privateIds, forceRefresh);
+    } catch (error) {
+      console.warn('读取宝宝附件失败:', error);
+    }
+  }
 
   const now = Date.now();
   const missing = [];
 
-  uniqueIds.forEach((fileId) => {
+  uniqueIds.filter(fileId => !isOwnerMedia(fileId)).forEach((fileId) => {
     if (!forceRefresh) {
       const cached = getCachedUrl(fileId, now);
       if (cached) {
@@ -114,6 +124,7 @@ async function resolveCloudTempUrls(fileIds = [], options = {}) {
 function invalidateCloudTempUrl(fileId = '') {
   const id = String(fileId || '').trim();
   if (!id) return;
+  if (isOwnerMedia(id)) return invalidateOwnerUrl(id);
   const store = readCacheStore();
   if (!store[id]) return;
   delete store[id];

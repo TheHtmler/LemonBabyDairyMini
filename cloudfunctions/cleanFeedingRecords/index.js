@@ -57,6 +57,10 @@ function isIntakeOwned(i, docBabyUid, caregiversMap) {
 }
 
 exports.main = async (event) => {
+  const context = cloud.getWXContext()
+  if (context.OPENID || String(context.SOURCE || '').split(',').includes('wx_client')) {
+    return { ok: false, code: 'FORBIDDEN', message: '仅支持在云端执行历史记录维护' }
+  }
   const mode = event.mode || 'diagnose'
   const records = await getAllRecords('feeding_records')
   const caregiversMap = await buildBabyCaregiversMap()

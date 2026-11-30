@@ -1,3 +1,4 @@
+const mealPickerStorage = require('../utils/mealPickerStorage');
 const FoodModel = require('../../models/food');
 const { normalizeFoodNutritionValues } = require('../../utils/nutritionProvenance');
 const FoodIntakeRecordModel = require('../../models/foodIntakeRecord');
@@ -209,14 +210,14 @@ function readFoodSelectionItems(value) {
 }
 
 function writeFoodSelectionIds(foodIds = []) {
-  wx.setStorageSync(FOOD_PICKER_SELECTION_KEY, {
+  mealPickerStorage.write(FOOD_PICKER_SELECTION_KEY, {
     schemaVersion: 2,
     foodIds: (foodIds || []).filter(Boolean)
   });
 }
 
 function writeFoodSelectionItems(items = []) {
-  wx.setStorageSync(FOOD_PICKER_SELECTION_KEY, {
+  mealPickerStorage.write(FOOD_PICKER_SELECTION_KEY, {
     schemaVersion: 3,
     items: (items || [])
       .map(item => ({
@@ -228,7 +229,7 @@ function writeFoodSelectionItems(items = []) {
 }
 
 function writeFoodPickerTargetContext(context = {}) {
-  wx.setStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY, {
+  mealPickerStorage.write(FOOD_PICKER_TARGET_CONTEXT_KEY, {
     schemaVersion: 1,
     currentSummary: normalizeSummary(context.currentSummary || {}),
     previousSummary: normalizeSummary(context.previousSummary || {}),
@@ -239,7 +240,7 @@ function writeFoodPickerTargetContext(context = {}) {
 }
 
 function writeRecipeBatchTargetContext(context = {}) {
-  wx.setStorageSync(RECIPE_DAY_PROTEIN_CONTEXT_KEY, {
+  mealPickerStorage.write(RECIPE_DAY_PROTEIN_CONTEXT_KEY, {
     schemaVersion: 2,
     currentSummary: normalizeSummary(context.currentSummary || {}),
     previousSummary: normalizeSummary(context.previousSummary || {}),
@@ -252,7 +253,7 @@ function writeRecipeBatchTargetContext(context = {}) {
 }
 
 function writeRecipeBatchEditContext(context = {}) {
-  wx.setStorageSync(RECIPE_BATCH_EDIT_CONTEXT_KEY, {
+  mealPickerStorage.write(RECIPE_BATCH_EDIT_CONTEXT_KEY, {
     schemaVersion: 1,
     localId: context.localId || '',
     originalIntakeId: context.originalIntakeId || '',
@@ -282,8 +283,7 @@ function readCachedBabyBasicInfo(babyUid = '') {
   try {
     const app = getApp();
     const cached = app?.globalData?.babyInfo || wx.getStorageSync('baby_info') || {};
-    if (!cached || typeof cached !== 'object') return {};
-    if (cached.babyUid && babyUid && cached.babyUid !== babyUid) return {};
+    if (!babyUid || babyUid !== getBabyUid() || cached.babyUid !== babyUid) return {};
     const targetPreferences = cached.nutritionTargetPreferences || {};
     return {
       weight: cached.weight || '',
@@ -983,7 +983,7 @@ Page({
     if (currentItems.length) {
       writeFoodSelectionItems(currentItems);
     } else {
-      wx.removeStorageSync(FOOD_PICKER_SELECTION_KEY);
+      mealPickerStorage.remove(FOOD_PICKER_SELECTION_KEY);
     }
     const targetContext = this.data.targetContext || {};
     writeFoodPickerTargetContext({
@@ -1035,10 +1035,10 @@ Page({
   },
 
   handleRecipePickerSelection() {
-    const selection = wx.getStorageSync(RECIPE_PICKER_SELECTION_KEY);
+    const selection = mealPickerStorage.read(RECIPE_PICKER_SELECTION_KEY);
     const selectedItems = Array.isArray(selection?.items) ? selection.items : [];
     if (!selectedItems.length) return false;
-    wx.removeStorageSync(RECIPE_PICKER_SELECTION_KEY);
+    mealPickerStorage.remove(RECIPE_PICKER_SELECTION_KEY);
 
     const items = [...(this.data.mealDraft.items || [])];
     let addedCount = 0;
@@ -1147,11 +1147,11 @@ Page({
   },
 
   async handleFoodPickerSelection() {
-    const selection = wx.getStorageSync(FOOD_PICKER_SELECTION_KEY);
+    const selection = mealPickerStorage.read(FOOD_PICKER_SELECTION_KEY);
     const selectedItems = readFoodSelectionItems(selection);
     const selectedFoodIds = readFoodSelectionIds(selection);
     if (!selectedFoodIds.length) return false;
-    wx.removeStorageSync(FOOD_PICKER_SELECTION_KEY);
+    mealPickerStorage.remove(FOOD_PICKER_SELECTION_KEY);
     const resolveSelectedFoods = () => selectedFoodIds.map(id => this.getFoodById(id)).filter(Boolean);
     let selectedFoods = resolveSelectedFoods();
     if (selectedFoods.length < selectedFoodIds.length) {

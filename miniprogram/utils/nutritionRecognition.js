@@ -1,3 +1,5 @@
+const { uploadOwnerMedia } = require('./ownerMedia');
+const { getCurrentBabyUid } = require('./babyAccount');
 const { normalizeCloudServiceError } = require('./cloudServiceError');
 
 function invoke(name, options) {
@@ -68,12 +70,13 @@ async function uploadRecognitionImages(paths, prepared, isActive, onProgress = (
 
 // 食物照片长期保留，不能引用识别草稿到期后会清理的图片。
 async function uploadFoodImages(paths, envId, uploaded = {}) {
+  const babyUid = getCurrentBabyUid();
+  if (!babyUid || envId !== getApp().globalData.cloudEnvId) throw new Error('请先选择自己的宝宝档案');
   return Promise.all(paths.map(async path => {
     if (path.startsWith('cloud://')) return path;
     if (uploaded[path]) return uploaded[path];
     const extension = (path.match(/\.(jpg|jpeg|png|webp)$/i) || [null, 'jpg'])[1];
-    const result = await wx.cloud.uploadFile({ cloudPath: 'food_images/' + createRequestId() + '.' + extension,
-      filePath: path, config: { env: envId } });
+    const result = await uploadOwnerMedia(babyUid, 'food', path, extension);
     if (!result.fileID) throw new Error('食物图片保存失败，请重试');
     uploaded[path] = result.fileID;
     return result.fileID;

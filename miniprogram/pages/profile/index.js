@@ -1,6 +1,8 @@
+const { uploadCheckedAvatar } = require('../../utils/ownerMedia');
 const { isDeveloperOpenid } = require('../../config/developer');
 const { guardNormalPage, enableElderMode } = require('../../utils/elderMode');
 const feedback = require('../../utils/feedback');
+const { getCurrentBabyUid, listAccessibleBabies, switchToBaby } = require('../../utils/babyAccount');
 
 const ACCOUNT_LOGGED_OUT_KEY = 'account_logged_out';
 const CREATOR_CANCEL_CONFIRM_TEXT = '确认注销';
@@ -10,7 +12,6 @@ const AVATAR_SECURITY_CHECK_FAILED_MESSAGE = '头像安全检测失败，请稍�
 function canShowMenuItem(item = {}, context = {}) {
   const { userRole = '', isDeveloper = false, accessibleBabyCount = 0 } = context;
   if (item.showForCreator && userRole !== 'creator') return false;
-  if (item.showForParticipant && userRole !== 'participant') return false;
   if (item.showForDeveloper && !isDeveloper) return false;
   // 同步数据需要至少两个可访问宝宝才有意义
   if (item.showWhenMultipleBabies && accessibleBabyCount < 2) return false;
@@ -66,14 +67,6 @@ const MENU_GROUPS = [
         icon: 'setting',
         action: 'elderMode',
         description: '大字记录，更简单；仅在当前设备生效'
-      },
-      {
-        id: 16,
-        name: '成员管理',
-        icon: 'participant',
-        path: '/pkg-misc/member-management/index',
-        description: '邀请、备注或解除参与者',
-        showForCreator: true
       }
     ]
   },
@@ -222,14 +215,6 @@ const MENU_GROUPS = [
         action: 'cancelCreatorAccount',
         description: '永久删除该宝宝记录和所有历史数据',
         showForCreator: true
-      },
-      {
-        id: 17,
-        name: '解绑',
-        icon: 'logout',
-        action: 'unbindParticipant',
-        description: '解除你的参与者身份，不影响历史记录',
-        showForParticipant: true
       }
     ]
   }
@@ -244,8 +229,6 @@ Page({
     tempNickName: '',
     userRole: '', // 用户角色
     isDeveloper: false,
-    showInviteCode: false, // 是否显示邀请码（创建者可见）
-    inviteCode: '', // 邀请码
     menuGroups: MENU_GROUPS,
     visibleMenuGroups: [],
     defaultAvatarUrl: '/images/LemonLogo.png',
@@ -285,7 +268,6 @@ Page({
       if (app && app.openidReady && typeof app.openidReady.then === 'function') {
         await app.openidReady;
       }
-      const { listAccessibleBabies } = require('../../utils/babyAccount');
       const count = (await listAccessibleBabies()).length;
       if (count !== this.data.accessibleBabyCount) {
         this.setData({ accessibleBabyCount: count });
@@ -298,7 +280,7 @@ Page({
 
   refreshIdentityState() {
     const app = getApp();
-    const userRole = app.globalData.userRole || wx.getStorageSync('user_role') || '';
+    const userRole = getCurrentBabyUid() ? 'creator' : '';
     const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
     const isDeveloper = isDeveloperOpenid(openid);
     this.setData({
@@ -313,9 +295,6 @@ Page({
     return { app, userRole, openid };
   },
 
-  getAvatarCacheKey(babyUid) {
-    return getApp().getAvatarCacheKey(babyUid);
-  },
 
   async resolveAvatarUrl(babyInfo) {
     if (this.data.latestAvatarUrl) {
@@ -333,10 +312,11 @@ Page({
       const app = getApp();
 
       // 获取角色信息
-      const userRole = app.globalData.userRole || wx.getStorageSync('user_role');
-      const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid');
+      await app.waitForInitialization();
+      const babyUid = getCurrentBabyUid();
+      this.refreshIdentityState();
       
-      if (!userRole || !babyUid) {
+      if (!babyUid) {
         console.log('缺少角色或宝宝UID信息');
         this.getUserInfo(); // 回退到使用用户信息
         return;
@@ -348,14 +328,12 @@ Page({
         forceRefreshAvatar: force
       });
 
-      if (babyInfo && babyInfo.babyUid) {
+      if (babyInfo?.babyUid === babyUid && getCurrentBabyUid() === babyUid) {
         this.setData({
           babyInfo: {
             ...babyInfo,
             avatarUrl: this.data.latestAvatarUrl || babyInfo.avatarUrl || this.data.defaultAvatarUrl
-          },
-          showInviteCode: userRole === 'creator' && !!babyInfo.inviteCode,
-          inviteCode: babyInfo.inviteCode || ''
+          }
         });
       } else {
         // 没找到宝宝信息，回退到使用用户信息
@@ -377,7 +355,9 @@ Page({
     // 设置全局和页面数据
     app.globalData.userInfo = userInfo;
     this.setData({
-      userInfo: userInfo
+      userInfo,
+      babyInfo: {},
+      latestAvatarUrl: ''
     });
   },
   
@@ -413,7 +393,7 @@ Page({
   async uploadAvatarToCloud(tempFilePath, options = {}) {
     try {
       const app = getApp();
-      const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid');
+      const babyUid = getCurrentBabyUid();
       if (!babyUid) {
         wx.hideLoading();
         wx.showToast({
@@ -424,29 +404,16 @@ Page({
       }
 
       // 将临时文件上传到云存储
-      const extMatch = (tempFilePath || '').match(/\.[a-zA-Z0-9]+$/);
-      const ext = extMatch ? extMatch[0] : '.jpg';
-      const timestamp = Date.now();
-      const cloudPath = `baby_avatars/${babyUid}_${timestamp}${ext}`;
       // 标记最新头像，防止其他刷新覆盖
       this.setData({ latestAvatarUrl: tempFilePath, uploadingAvatar: true });
       app.globalData.userInfo = { ...(app.globalData.userInfo || {}), avatarUrl: tempFilePath };
       app.globalData.babyInfo = { ...(app.globalData.babyInfo || {}), avatarUrl: tempFilePath };
 
-      const result = await wx.cloud.uploadFile({
-        cloudPath,
-        filePath: tempFilePath,
-      });
-      if (result.fileID) {
-        try {
-          await this.verifyUploadedAvatarSafety(result.fileID);
-        } catch (error) {
-          if (wx.cloud.deleteFile) {
-            wx.cloud.deleteFile({ fileList: [result.fileID] }).catch(() => null);
-          }
-          throw error;
-        }
-
+      const { avatarFileId, avatarUrl } = await uploadCheckedAvatar(
+        babyUid, tempFilePath, (fileID, uid) => this.verifyUploadedAvatarSafety(fileID, uid)
+      );
+      if (avatarFileId) {
+        if (getCurrentBabyUid() !== babyUid) throw new Error('当前宝宝已切换');
         // 先用本地临时路径让界面立即刷新
         this.setData({
           'userInfo.avatarUrl': tempFilePath,
@@ -463,17 +430,11 @@ Page({
           avatarUrl: tempFilePath
         };
 
-        // 获取可访问的URL
-        const fileList = [{ fileID: result.fileID, maxAge: 604800 }];
-        const { fileList: fileUrlList } = await wx.cloud.getTempFileURL({
-          fileList: fileList,
-        });
-        const avatarUrl = fileUrlList[0].tempFileURL;
         // 更新本地头像并保存到用户信息
         this.setData({
           'userInfo.avatarUrl': avatarUrl,
           'babyInfo.avatarUrl': avatarUrl,
-          'babyInfo.avatarFileId': result.fileID,
+          'babyInfo.avatarFileId': avatarFileId,
           latestAvatarUrl: avatarUrl,
           uploadingAvatar: false
         });
@@ -486,13 +447,13 @@ Page({
         wx.setStorageSync('userInfo', updatedInfo);
         app.globalData.userInfo = updatedInfo;
 
-        const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid');
+        if (getCurrentBabyUid() !== babyUid) throw new Error('当前宝宝已切换');
         const updateRes = await wx.cloud.callFunction({
           name: 'updateBabyAvatar',
           data: {
             babyUid,
             avatarUrl,
-            avatarFileId: result.fileID
+            avatarFileId: avatarFileId
           }
         });
         if (!updateRes?.result?.ok) {
@@ -508,18 +469,10 @@ Page({
           ...(app.globalData.babyInfo || {}),
           ...this.data.babyInfo,
           avatarUrl,
-          avatarFileId: result.fileID
+          avatarFileId: avatarFileId
         };
         app.globalData.babyInfo = updatedBabyInfo;
         wx.setStorageSync('baby_info', updatedBabyInfo);
-
-        const cacheKey = this.getAvatarCacheKey(babyUid);
-        wx.removeStorageSync(cacheKey);
-        wx.setStorageSync(cacheKey, {
-          fileId: result.fileID,
-          url: avatarUrl,
-          expiresAt: Date.now() + 6 * 24 * 60 * 60 * 1000
-        });
 
         wx.hideLoading();
         wx.showToast({
@@ -568,11 +521,11 @@ Page({
     }
   },
 
-  async verifyUploadedAvatarSafety(avatarFileId) {
+  async verifyUploadedAvatarSafety(avatarFileId, babyUid) {
     const res = await wx.cloud.callFunction({
       name: 'checkAvatarSecurity',
       data: {
-        avatarFileId
+        avatarFileId, babyUid
       }
     });
     const result = res && res.result;
@@ -732,8 +685,6 @@ Page({
       enableElderMode();
     } else if (item.action === 'cancelCreatorAccount') {
       this.handleCreatorAccountCancellation();
-    } else if (item.action === 'unbindParticipant') {
-      this.handleParticipantUnbind();
     } else if (item.action === 'syncData') {
       this.openSyncPanel();
     } else if (item.path) {
@@ -746,11 +697,6 @@ Page({
   // 宝宝卡片右侧「切换宝宝」：与首页一致的 ActionSheet 交互
   async openBabySwitcher() {
     try {
-      const {
-        listAccessibleBabies,
-        switchToBaby,
-        getCurrentBabyUid
-      } = require('../../utils/babyAccount');
       const babies = await listAccessibleBabies();
       if (babies.length <= 1) return;
       const currentBabyUid = getCurrentBabyUid();
@@ -761,7 +707,10 @@ Page({
         success: async ({ tapIndex }) => {
           const baby = babies[tapIndex];
           if (!baby || baby.babyUid === currentBabyUid) return;
-          switchToBaby(baby);
+          if (!await switchToBaby(baby)) {
+            wx.showToast({ title: '无法访问该宝宝档案', icon: 'none' });
+            return;
+          }
           // 整体重载到首页：其他已加载的 tab 页持有旧宝宝的页面级状态，
           // 局部刷新当前页无法覆盖，reLaunch 销毁所有页面后按新宝宝重建
           wx.showToast({ title: `已切换到「${baby.name}」`, icon: 'none' });
@@ -800,7 +749,7 @@ Page({
     const babyName = (this.data.babyInfo && this.data.babyInfo.name) || '当前宝宝';
     const firstConfirm = await this.showConfirmModal({
       title: '确认注销账号？',
-      content: `注销后将永久删除「${babyName}」的资料、喂养/用药/成长等历史记录，并解除该宝宝的所有参与者访问。此操作不可恢复。你名下的其他宝宝不受影响。`,
+      content: `注销后将永久删除「${babyName}」的资料、喂养/用药/成长等历史记录。此操作不可恢复。你名下的其他宝宝不受影响。`,
       confirmText: '继续注销',
       confirmColor: '#D93026',
       cancelText: '取消'
@@ -833,27 +782,9 @@ Page({
     });
   },
 
-  async handleParticipantUnbind() {
-    const confirmed = await this.showConfirmModal({
-      title: '确认解绑？',
-      content: '解绑后你将不再作为参与者查看或记录该宝宝数据。宝宝资料和历史记录会保留，创建者和其他参与者不受影响。如需重新加入，需要创建者的邀请码。',
-      confirmText: '确认解绑',
-      confirmColor: '#D93026',
-      cancelText: '取消'
-    });
-    if (!confirmed.confirm) return;
-
-    await this.executeAccountCleanup({
-      action: 'unbindParticipant',
-      loadingTitle: '正在解绑...',
-      successTitle: '已解绑',
-      errorTitle: '解绑失败，请重试'
-    });
-  },
-
   async executeAccountCleanup({ action, loadingTitle, successTitle, errorTitle }) {
     const app = getApp();
-    const babyUid = app.globalData.babyUid || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     if (!babyUid) {
       wx.showToast({
         title: '当前未绑定宝宝记录',
@@ -880,7 +811,6 @@ Page({
         throw new Error(result?.message || errorTitle);
       }
 
-      const { listAccessibleBabies, switchToBaby } = require('../../utils/babyAccount');
       const { pickNextBaby } = require('../../utils/babyBindings');
       let nextBaby = null;
       try {
@@ -891,9 +821,10 @@ Page({
 
       this.clearLocalStorage();
       this.resetGlobalData();
-      if (nextBaby) {
-        switchToBaby(nextBaby);
+      if (nextBaby && await switchToBaby(nextBaby)) {
         app.globalData.isLoggedIn = true;
+      } else {
+        nextBaby = null;
       }
 
       wx.hideLoading();
@@ -972,91 +903,6 @@ Page({
     // 否则会拿到注销前「已登录」的旧结果而错误跳回首页。
     app.initReady = null;
     feedback.resetFeedbackState();
-  },
-
-  // 复制邀请码
-  onCopyInviteCode() {
-    wx.setClipboardData({
-      data: this.data.inviteCode,
-      success: () => {
-        wx.showToast({
-          title: '邀请码已复制',
-          icon: 'success'
-        });
-      }
-    });
-  },
-
-  // 分享邀请码
-  onShareInviteCode() {
-    const InvitationModel = require('../../models/invitation');
-    const shareInfo = InvitationModel.getShareInfo(this.data.inviteCode, this.data.babyInfo.name);
-    
-    wx.showShareMenu({
-      withShareTicket: true,
-      menus: ['shareAppMessage', 'shareTimeline']
-    });
-    
-    // 设置分享内容
-    wx.onShareAppMessage(() => {
-      return shareInfo;
-    });
-    
-    wx.showToast({
-      title: '请点击右上角分享',
-      icon: 'none'
-    });
-  },
-
-  // 刷新邀请码
-  async onRefreshInviteCode() {
-    wx.showModal({
-      title: '刷新邀请码',
-      content: '刷新后原邀请码将失效，确定要刷新吗？',
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            wx.showLoading({
-              title: '刷新中...',
-              mask: true
-            });
-
-            const InvitationModel = require('../../models/invitation');
-            const openid = wx.getStorageSync('openid');
-            
-            const result = await InvitationModel.refreshInviteCode(this.data.babyInfo.babyUid, openid);
-            
-            wx.hideLoading();
-            
-            if (result.success) {
-              this.setData({
-                inviteCode: result.inviteCode
-              });
-              
-              // 更新全局数据
-              const app = getApp();
-              if (app.globalData.babyInfo) {
-                app.globalData.babyInfo.inviteCode = result.inviteCode;
-                app.globalData.babyInfo.inviteCodeExpiry = result.expiry;
-              }
-              
-              wx.showToast({
-                title: '邀请码已刷新',
-                icon: 'success'
-              });
-            } else {
-              throw new Error(result.message);
-            }
-          } catch (error) {
-            wx.hideLoading();
-            wx.showToast({
-              title: error.message || '刷新失败',
-              icon: 'none'
-            });
-          }
-        }
-      }
-    });
   },
 
   onShareAppMessage() {

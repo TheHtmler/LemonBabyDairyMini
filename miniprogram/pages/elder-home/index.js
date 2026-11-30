@@ -116,7 +116,7 @@ const RECORD_FILTERS = [
   { type: 'other', label: '其他' }
 ];
 
-// 分类只筛选已读取的共享记录，不改变取数和统计口径。
+// 分类只筛选已读取的记录，不改变取数和统计口径。
 function recordView(records, selectedType) {
   const counts = { all: records.length, milk: 0, medication: 0, water: 0, bowel: 0, food: 0, other: 0 };
   records.forEach(record => {
@@ -222,7 +222,7 @@ Page({
         babyName: babyInfo.name || '宝宝',
         ...(this.data.babyUid !== babyUid ? recordView([], 'all') : {})
       });
-      // 每次返回都重新获取共享明细，保证其他家庭成员的新记录也可见。
+      // 返回时刷新当天记录。
       const daily = await DailyRecordV2Service.getDailyRecordV2(babyUid, date, {
         forceRefresh: true,
         strictErrors: true,
@@ -294,7 +294,7 @@ Page({
         : `${record.label}：${record.content}`;
       const answer = await new Promise((resolve, reject) => wx.showModal({
         title: record.type === 'food' ? '删除这餐记录？' : '删除这条记录？',
-        content: `${date} ${record.time}\n${detail}\n删除后家人的共享记录也会更新。`,
+        content: `${date} ${record.time}\n${detail}\n确认删除这条记录？`,
         confirmText: '确认删除', confirmColor: '#a33b2d', cancelText: '保留', success: resolve, fail: reject
       }));
       if (!answer.confirm || !this._visible || babyUid !== getCurrentBabyUid()) return;

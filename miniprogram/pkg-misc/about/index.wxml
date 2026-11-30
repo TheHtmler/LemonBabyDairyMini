@@ -20,19 +20,12 @@
     <view class="section-title">数据与标识说明</view>
     <view class="section-content">
       <view class="auth-item">
-        <view class="auth-title">手机号作为唯一标识</view>
+        <view class="auth-title">宝宝档案归属</view>
         <view class="auth-content">
-          本应用使用手机号作为用户唯一标识，无需额外的微信授权。创建者角色填写宝宝信息时提供的手机号将作为该家庭的数据标识。
+          宝宝档案与创建时使用的微信账号绑定。您可以使用该账号查看和填写自己的宝宝记录。
         </view>
       </view>
-      
-      <view class="auth-item">
-        <view class="auth-title">家庭协作功能</view>
-        <view class="auth-content">
-          通过手机号，不同家庭成员可以作为参与者加入记录同一个宝宝的信息，只需在参与者角色中输入创建者的手机号即可。
-        </view>
-      </view>
-      
+
       <view class="auth-item">
         <view class="auth-title">数据安全与隐私</view>
         <view class="auth-content">

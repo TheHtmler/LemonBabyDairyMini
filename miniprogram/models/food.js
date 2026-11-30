@@ -84,13 +84,6 @@ class FoodModel {
 
   async _getUserFoods(babyUid) {
     if (!babyUid) return [];
-    return this._fetchFoodsByConditions([
-      { babyUid: _.eq(babyUid) },
-      { sharedBabyUids: _.in([babyUid]) }
-    ]);
-  }
-
-  async _fetchFoodsByConditions(conditions = []) {
     const allFoods = [];
     const pageSize = 20;
     let offset = 0;
@@ -98,7 +91,7 @@ class FoodModel {
 
     while (hasMore) {
       const res = await this.collection
-        .where(conditions.length === 1 ? conditions[0] : _.or(conditions))
+        .where({ babyUid })
         .skip(offset)
         .limit(pageSize)
         .get();
@@ -194,15 +187,10 @@ class FoodModel {
     }
 
     try {
-      const sharedBabyUids = Array.isArray(foodData.sharedBabyUids) ? [...foodData.sharedBabyUids] : [];
-      if (foodData.babyUid && !sharedBabyUids.includes(foodData.babyUid)) {
-        sharedBabyUids.push(foodData.babyUid);
-      }
-
       const payload = this._normalizeFoodForWrite({
         ...foodData,
         isPhotoAiRecognized: foodData.isPhotoAiRecognized === true,
-        sharedBabyUids
+        sharedBabyUids: [foodData.babyUid]
       });
       payload.version = 1;
       payload.createdAt = db.serverDate();
@@ -213,7 +201,6 @@ class FoodModel {
       });
 
       this.markCatalogDirty(foodData.babyUid);
-      sharedBabyUids.forEach(invalidateSearchForBaby);
       return res._id;
     } catch (error) {
       console.error('创建食物失败:', error);

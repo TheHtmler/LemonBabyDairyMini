@@ -1,4 +1,5 @@
 // 首页（今日概览看板）
+const { getCurrentBabyUid, listAccessibleBabies, switchToBaby } = require('../../utils/babyAccount');
 const { guardNormalPage } = require('../../utils/elderMode');
 // 取数统一走 dailyRecordV2Service（与「数据记录」页同源，天然兼容 v1/v2：喂奶 v2、食物过渡期 legacy）。
 const MedicationRecordModel = require('../../models/medicationRecord');
@@ -187,8 +188,6 @@ Page({
     app: null,
     todayDate: '',
     greetingText: buildGreeting(),
-    // 仅创建者可见的入口（如「数据共享」）
-    isCreator: false,
 
     // 宝宝信息
     babyName: '',
@@ -314,8 +313,7 @@ Page({
     this.updateNotificationState(feedbackState);
     // 管理员重新进入首页时获取最新待办，不沿用个人消息的短期缓存。
     feedback.refreshUnreadSilently({ force: isDeveloperOpenid(feedbackState.identity) });
-    const userRole = (app.globalData && app.globalData.userRole) || wx.getStorageSync('user_role');
-    this.setData({ app, greetingText: buildGreeting(), isCreator: userRole === 'creator' });
+    this.setData({ app, greetingText: buildGreeting() });
     // 新用户引导：宝宝信息保存后选择“去设置”，会先切到首页并打上标记，
     // 由此处压入配奶设置页（栈为 [首页, 配奶设置页]），保证从配奶设置页返回时回到首页。
     if (this.maybeOpenNutritionSetup()) return;
@@ -351,7 +349,7 @@ Page({
   },
 
   shouldRefreshDashboardOnShow() {
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     const today = todayKey();
     if (!this._lastDashboardLoadAt) return true;
     if (this._lastDashboardDate !== today) return true;
@@ -363,7 +361,7 @@ Page({
 
   async refreshDashboardOnShow() {
     if (!this.shouldRefreshDashboardOnShow()) return;
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     // 宝宝已切换（如从添加宝宝页“切换过去”）：头部姓名/头像/月龄也要跟着换
     const babySwitched = !!(this._lastDashboardBabyUid && this._lastDashboardBabyUid !== babyUid);
     if (babySwitched) {
@@ -578,7 +576,6 @@ Page({
         babyAgeMonthsText: birthday ? formatBabyAgeText(birthday) : '',
         babyDays: birthday ? this.calculateBabyDays(birthday) : 0
       });
-      const { listAccessibleBabies } = require('../../utils/babyAccount');
       const babies = await listAccessibleBabies();
       this.setData({ canSwitchBaby: babies.length > 1 });
     } catch (error) {
@@ -600,7 +597,7 @@ Page({
     try {
       if (!silent) wx.showLoading({ title: '加载中...' });
 
-      const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+      const babyUid = getCurrentBabyUid();
       if (!babyUid) {
         if (!silent) wx.hideLoading();
         return;
@@ -664,7 +661,7 @@ Page({
   async loadDeferredDashboardParts(options = {}) {
     if (this._trendRefreshPromise) return this._trendRefreshPromise;
 
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     if (!babyUid) return Promise.resolve();
 
     // 普通 onShow 只读 daily_summary_v2 区间；首进 / 下拉 / dirty 才 rebuildMissing。
@@ -926,7 +923,7 @@ Page({
       return;
     }
 
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     if (!babyUid) {
       wx.showToast({ title: '未找到宝宝信息', icon: 'none' });
       return;
@@ -976,7 +973,7 @@ Page({
       return;
     }
 
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     if (!babyUid) {
       wx.showToast({ title: '未找到宝宝信息', icon: 'none' });
       return;
@@ -1028,7 +1025,7 @@ Page({
       return;
     }
 
-    const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+    const babyUid = getCurrentBabyUid();
     if (!babyUid) {
       wx.showToast({ title: '未找到宝宝信息', icon: 'none' });
       return;
@@ -1058,7 +1055,7 @@ Page({
   async updateBabyInfoFields(fields = {}) {
     try {
       const db = wx.cloud.database();
-      const babyUid = (app.globalData && app.globalData.babyUid) || wx.getStorageSync('baby_uid');
+      const babyUid = getCurrentBabyUid();
       if (!babyUid) return;
       const result = await db.collection('baby_info').where({ babyUid }).get();
       if (result.data && result.data.length > 0) {
@@ -1480,11 +1477,6 @@ Page({
 
   async openBabySwitcher() {
     try {
-      const {
-        listAccessibleBabies,
-        switchToBaby,
-        getCurrentBabyUid
-      } = require('../../utils/babyAccount');
       const babies = await listAccessibleBabies();
       if (babies.length <= 1) {
         wx.navigateTo({ url: '/pkg-misc/baby-info/index?from=daily-feeding' });
@@ -1498,7 +1490,10 @@ Page({
         success: async ({ tapIndex }) => {
           const baby = babies[tapIndex];
           if (!baby || baby.babyUid === currentBabyUid) return;
-          switchToBaby(baby);
+          if (!await switchToBaby(baby)) {
+            wx.showToast({ title: '无法访问该宝宝档案', icon: 'none' });
+            return;
+          }
           // 整体重载而不是当前页局部刷新：其他已加载的 tab 页（数据记录/报告分析）
           // 都持有旧宝宝的页面级状态，只有 reLaunch 销毁所有页面才能保证不串数据
           wx.showToast({ title: `已切换到「${baby.name}」`, icon: 'none' });
