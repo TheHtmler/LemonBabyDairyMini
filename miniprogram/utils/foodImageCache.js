@@ -1,4 +1,4 @@
-const { isOwnerMedia, cachedOwnerUrl, resolveOwnerUrls, invalidateOwnerUrl } = require('./ownerMedia');
+const { isOwnerMedia, getOwnerMediaScope, cachedOwnerUrl, resolveOwnerUrls, invalidateOwnerUrl } = require('./ownerMedia');
 const CACHE_KEY = 'food_image_files_v1';
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 2048;
@@ -69,8 +69,8 @@ function removeEntry(store, source) {
   catch (error) { return false; }
 }
 
-function getCachedFile(source) {
-  if (isOwnerMedia(source)) return cachedOwnerUrl(source);
+function getCachedFile(source, options) {
+  if (isOwnerMedia(source)) return isOwnerMedia(source, options) ? cachedOwnerUrl(source) : '';
   const store = getCache();
   const item = store?.items[source];
   if (!item) return '';
@@ -133,25 +133,28 @@ function download(source) {
     };
     if (source.startsWith('cloud://')) wx.cloud.downloadFile({ fileID: source, success, fail: reject });
     else wx.downloadFile({ url: source, timeout: 15000, success, fail: reject });
-  }).then(tempFilePath => persistFile(source, tempFilePath));
+  }).then(tempFilePath => {
+    // 旧照片兼容只使用本次下载的临时文件，避免跨账号复用按文件 ID 保存的缓存。
+    return isOwnerMedia(source) ? tempFilePath : persistFile(source, tempFilePath);
+  });
 }
 
 function pumpQueue() {
   while (activeDownloads < MAX_DOWNLOADS && queue.length) {
     const task = queue.shift();
     if (!task.waiters.some(waiter => waiter.isActive())) {
-      pending.delete(task.source);
+      pending.delete(task.key);
       task.waiters.forEach(waiter => waiter.resolve(''));
       continue;
     }
     activeDownloads++;
     download(task.source).then(path => {
-      pending.delete(task.source);
+      pending.delete(task.key);
       task.waiters.forEach(waiter => waiter.resolve(path));
     }, error => {
-      pending.delete(task.source);
+      pending.delete(task.key);
       if (failures.size >= MAX_FILES) failures.clear();
-      failures.set(task.source, Date.now() + 30000);
+      failures.set(task.key, Date.now() + 30000);
       task.waiters.forEach(waiter => waiter.reject(error));
     }).finally(() => {
       activeDownloads--;
@@ -161,27 +164,39 @@ function pumpQueue() {
 }
 
 function loadFoodImage(source, options = {}) {
-  if (isOwnerMedia(source)) {
+  if (isOwnerMedia(source, options)) {
     return resolveOwnerUrls([source]).then(urls => urls.get(source) || '');
   }
   if (!/^(cloud:\/\/|https:\/\/)/.test(source)) return Promise.resolve(source);
-  const local = getCachedFile(source);
+  const local = getCachedFile(source, options);
   if (local) return Promise.resolve(local);
-  if ((failures.get(source) || 0) > Date.now()) return Promise.reject(new Error('食物图片暂不可用'));
+  // 旧照片的在途请求和失败记录仅在同一账号、同一宝宝下复用。
+  const legacyScope = isOwnerMedia(source) ? getOwnerMediaScope() : null;
+  if (legacyScope === '') return Promise.resolve('');
+  const key = legacyScope === null ? source : JSON.stringify([legacyScope, source]);
+  const isCurrentScope = () => legacyScope === null || legacyScope === getOwnerMediaScope();
+  if ((failures.get(key) || 0) > Date.now()) return Promise.reject(new Error('食物图片暂不可用'));
   return new Promise((resolve, reject) => {
-    let task = pending.get(source);
+    let task = pending.get(key);
     if (!task) {
-      task = { source, waiters: [] };
-      pending.set(source, task);
+      task = { key, source, waiters: [] };
+      pending.set(key, task);
       queue.push(task);
     }
-    task.waiters.push({ resolve, reject, isActive: options.isActive || (() => true) });
+    task.waiters.push({
+      resolve: path => resolve(isCurrentScope() ? path : ''),
+      reject,
+      isActive: () => isCurrentScope() && (!options.isActive || options.isActive())
+    });
     pumpQueue();
   });
 }
 
-function invalidateFoodImage(source) {
-  if (isOwnerMedia(source)) return invalidateOwnerUrl(source);
+function invalidateFoodImage(source, options) {
+  if (isOwnerMedia(source)) {
+    if (isOwnerMedia(source, options)) invalidateOwnerUrl(source);
+    return;
+  }
   const store = getCache();
   if (store && removeEntry(store, source)) scheduleFlush();
 }

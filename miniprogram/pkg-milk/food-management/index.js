@@ -8,6 +8,8 @@ const { normalizeCategoryName } = require('../components/nutrition-recognition/l
 const { formatNutritionValue } = require('../../utils/nutritionComparison');
 const { chooseRecognitionImages, uploadFoodImages } = require('../../utils/nutritionRecognition');
 const { resolveCloudTempUrls } = require('../../utils/cloudTempUrlCache');
+const { loadFoodImage } = require('../../utils/foodImageCache');
+const { getOwnerMediaScope, isOwnerMedia } = require('../../utils/ownerMedia');
 const { waitForAppInitialization, getBabyUid, handleError } = require('../../utils/index');
 const DEFAULT_CATEGORY_SUGGESTIONS = [
   '主食及谷薯',
@@ -161,6 +163,11 @@ Page({
   async onShow() {
     await this.loadCustomCategories();
     this.loadLibraryUpdateHint();
+  },
+
+  onUnload() {
+    this._foodImageLocalPaths = null;
+    this._foodImagePreviewRequest = null;
   },
 
   // 曾经从其他宝宝导入过数据时，检查来源宝宝的库是否有新变化，有则提示可再同步
@@ -622,6 +629,8 @@ Page({
     const typeIndex = this.data.proteinTypeOptions.findIndex(
       opt => opt.value === proteinSource && opt.quality === proteinQuality
     );
+    const image = typeof food.image === 'string' ? food.image.trim() : '';
+    const images = Array.isArray(food.images) && food.images.length ? food.images : (image ? [image] : []);
 
     return {
       name: food.name || '',
@@ -630,8 +639,8 @@ Page({
       unit: food.nutritionBasis?.unit || food.baseUnit || '',
       baseQuantity: String(food.nutritionBasis?.quantity != null ? food.nutritionBasis.quantity : (food.baseQuantity != null ? food.baseQuantity : 100)),
       calories: String(nutrition.calories),
-      image: food.image || '',
-      images: food.images || (food.image ? [food.image] : []),
+      image,
+      images,
       protein: String(nutrition.protein),
       carbs: String(nutrition.carbs),
       fat: String(nutrition.fat),
@@ -652,6 +661,8 @@ Page({
     }
 
     this._touchedNutritionFields = {};
+    this._foodImageLocalPaths = new Map();
+    this._readLegacyFoodFromStorage = false;
     this.setData({
       showAddModal: true,
       formSessionId: this.data.formSessionId + 1,
@@ -684,17 +695,20 @@ Page({
       return;
     }
     const formData = this.buildFormDataFromFood(target);
+    const formSessionId = this.data.formSessionId + 1;
     this._touchedNutritionFields = {};
+    this._foodImageLocalPaths = new Map();
+    this._readLegacyFoodFromStorage = !target.isSystem && (!target.libraryScope || target.libraryScope === 'mine');
     this.setData({
       showAddModal: true,
-      formSessionId: this.data.formSessionId + 1,
+      formSessionId,
       editingFoodId: target._id,
       editingVersion: target.isSystem ? 0 : Number(target.version || 0),
       editingFoodName: target.name || '',
       editingFoodIsSystemSource: !!target.isSystem,
       editingSourceSystemFoodId: target.isSystem ? target._id : (target.sourceSystemFoodId || ''),
       energyKjInput: '',
-      foodImagePreviewUrls: target.imageUrls || formData.images,
+      foodImagePreviewUrls: formData.images.map(image => image.startsWith('cloud://') ? '' : image),
       customCategoryInput: '',
       customUnitInput: '',
       showCategoryCreator: false,
@@ -704,12 +718,16 @@ Page({
       proteinTypeTouched: true,
       proteinTypeRecommendationText: '',
       formData
+    }, () => {
+      if (this.data.formSessionId === formSessionId) this.refreshFoodImagePreviews();
     });
   },
 
   hideAddModal(force) {
     if (this._saving && force !== true) return;
     this._touchedNutritionFields = {};
+    this._foodImageLocalPaths = null;
+    this._readLegacyFoodFromStorage = false;
     this.setData({
       showAddModal: false,
       energyKjInput: '',
@@ -766,7 +784,11 @@ Page({
   async chooseFoodImage() {
     if (this.data.uploadingFoodImage || this.data.savingNutrition || this.data.formData.images.length >= 3) return;
     const session = this.data.formSessionId; const babyUid = this.data.babyUid;
-    const active = () => this.data.showAddModal && this.data.formSessionId === session && this.data.babyUid === babyUid;
+    const localPaths = this._foodImageLocalPaths;
+    const ownerScope = getOwnerMediaScope();
+    if (!ownerScope || babyUid !== getBabyUid()) return;
+    const active = () => localPaths && this._foodImageLocalPaths === localPaths && this.data.showAddModal
+      && this.data.formSessionId === session && this.data.babyUid === babyUid && getOwnerMediaScope() === ownerScope;
     this.setData({ uploadingFoodImage: true });
     try {
       const paths = await chooseRecognitionImages({ count: 3 - this.data.formData.images.length });
@@ -774,6 +796,7 @@ Page({
       wx.showLoading({ title: '上传中...', mask: true });
       const uploaded = await uploadFoodImages(paths, app.globalData.cloudEnvId);
       if (!active()) return;
+      uploaded.forEach((fileId, index) => localPaths.set(fileId, paths[index]));
       const images = this.data.formData.images.concat(uploaded);
       this.setData({ 'formData.images': images, 'formData.image': this.data.formData.image || images[0],
         foodImagePreviewUrls: (this.data.foodImagePreviewUrls || []).concat(paths) });
@@ -788,6 +811,7 @@ Page({
   clearFoodImage(event) {
     if (this.data.uploadingFoodImage || this.data.savingNutrition) return;
     const index = Number(event.currentTarget.dataset.index);
+    this._foodImageLocalPaths?.delete(this.data.formData.images[index]);
     const images = this.data.formData.images.filter((_, i) => i !== index);
     this.setData({ 'formData.images': images,
       'formData.image': images.includes(this.data.formData.image) ? this.data.formData.image : images[0] || '',
@@ -800,19 +824,44 @@ Page({
     if (image) this.setData({ 'formData.image': image });
   },
 
+  async refreshFoodImagePreviews(options = {}) {
+    const localPaths = this._foodImageLocalPaths;
+    const { formSessionId, babyUid, formData } = this.data;
+    const ownerScope = getOwnerMediaScope();
+    if (!this.data.showAddModal || !localPaths || !ownerScope || babyUid !== getBabyUid()) return null;
+    const request = {};
+    this._foodImagePreviewRequest = request;
+    const active = () => this.data.showAddModal && this.data.formSessionId === formSessionId
+      && this.data.babyUid === babyUid && this._foodImagePreviewRequest === request && getOwnerMediaScope() === ownerScope;
+    const storageOptions = { readLegacyFoodFromStorage: this._readLegacyFoodFromStorage, isActive: active };
+    const fileIds = formData.images.filter(image => !localPaths.has(image));
+    const legacyFileIds = fileIds.filter(fileId => isOwnerMedia(fileId) && !isOwnerMedia(fileId, storageOptions));
+    const [resolved, tempPaths] = await Promise.all([
+      resolveCloudTempUrls(fileIds.filter(fileId => !legacyFileIds.includes(fileId)), options),
+      Promise.all(legacyFileIds.map(fileId => loadFoodImage(fileId, storageOptions).catch(() => '')))
+    ]);
+    if (!active()) return null;
+    legacyFileIds.forEach((fileId, index) => resolved.set(fileId, tempPaths[index]));
+    // 解析期间允许追加或移除图片，以当前表单中的文件 ID 对齐预览顺序。
+    const urls = this.data.formData.images.map(image => localPaths.get(image)
+      || (image.startsWith('cloud://') ? resolved.get(image) || '' : image));
+    this.setData({ foodImagePreviewUrls: urls });
+    return urls;
+  },
+
   async previewFoodImage(e) {
-    const { url } = e.currentTarget.dataset || {};
     const index = Number(e.currentTarget.dataset.index);
-    let urls = Number.isInteger(index) ? this.data.foodImagePreviewUrls.slice() : [url];
-    const position = Number.isInteger(index) ? index : 0;
-    const session = this.data.formSessionId; const babyUid = this.data.babyUid;
-    if (!urls[position]) return;
-    const resolved = await resolveCloudTempUrls(urls);
-    if (session !== this.data.formSessionId || babyUid !== this.data.babyUid || (Number.isInteger(index) && !this.data.showAddModal)) return;
-    urls = urls.map(id => resolved.get(id) || id);
+    const image = this.data.formData.images[index];
+    if (!image) return;
+    const session = this.data.formSessionId;
+    const ownerScope = getOwnerMediaScope();
+    const urls = await this.refreshFoodImagePreviews({ forceRefresh: true });
+    if (!urls || !this.data.showAddModal || this.data.formSessionId !== session || getOwnerMediaScope() !== ownerScope) return;
+    const position = this.data.formData.images.indexOf(image);
+    if (position < 0) return;
     const current = urls[position];
-    if (current.startsWith('cloud://')) { wx.showToast({ title: '图片暂时无法预览，请重试', icon: 'none' }); return; }
-    wx.previewImage({ current, urls: urls.filter(id => !id.startsWith('cloud://')) });
+    if (!current) { wx.showToast({ title: '图片暂时无法预览，请重试', icon: 'none' }); return; }
+    wx.previewImage({ current, urls: urls.filter(Boolean) });
   },
 
   onCategoryPickerChange(e) {

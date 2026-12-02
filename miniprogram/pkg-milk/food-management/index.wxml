@@ -96,7 +96,10 @@
                   </view>
                 </view>
                 <view class="food-list-image-slot">
-                  <food-thumbnail food="{{item}}" />
+                  <food-thumbnail
+                    food="{{item}}"
+                    read-legacy-food-from-storage="{{item.libraryScope === 'mine' && !item.isSystem}}"
+                  />
                 </view>
               </view>
               <view class="food-nutrition">
@@ -324,7 +327,9 @@
               </view>
               <view class="food-image-gallery">
                 <view class="food-image-item" wx:for="{{formData.images}}" wx:key="*this">
-                  <button class="food-image-preview" data-index="{{index}}" bindtap="previewFoodImage" disabled="{{uploadingFoodImage || savingNutrition}}" aria-label="预览第 {{index + 1}} 张食物图片"><image src="{{foodImagePreviewUrls[index] || item}}" mode="aspectFill" /></button>
+                  <button class="food-image-preview" data-index="{{index}}" bindtap="previewFoodImage" disabled="{{uploadingFoodImage || savingNutrition}}" aria-label="预览第 {{index + 1}} 张食物图片">
+                    <image wx:if="{{foodImagePreviewUrls[index]}}" src="{{foodImagePreviewUrls[index]}}" mode="aspectFill" />
+                  </button>
                   <view class="food-image-actions">
                     <button data-index="{{index}}" bindtap="setFoodImageCover" disabled="{{uploadingFoodImage || savingNutrition || item === formData.image}}">{{item === formData.image ? '封面' : '设为封面'}}</button>
                     <button data-index="{{index}}" bindtap="clearFoodImage" disabled="{{uploadingFoodImage || savingNutrition}}" aria-label="移除第 {{index + 1}} 张食物图片">移除</button>

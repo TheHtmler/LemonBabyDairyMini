@@ -1,21 +1,25 @@
 const { getCurrentBabyUid } = require('./babyAccount');
 
 const privatePath = /^cloud:\/\/[^/]+\/(creator-media|baby_avatars|growth-diary|recipe_covers|food_images)\//;
+const legacyFoodPath = /^cloud:\/\/([^.\/]+)\.[^/]+\/food_images\/[\w-]+(?:\.[\w-]+)*$/;
 const urlCache = new Map();
 const CACHE_TTL_MS = 9 * 60 * 1000;
 
-function isOwnerMedia(fileID) {
-  return typeof fileID === 'string' && privatePath.test(fileID);
+function isOwnerMedia(fileID, options) {
+  if (typeof fileID !== 'string' || !privatePath.test(fileID)) return false;
+  if (!options?.readLegacyFoodFromStorage) return true;
+  const legacyFood = fileID.match(legacyFoodPath);
+  return !legacyFood || legacyFood[1] !== getApp()?.globalData?.cloudEnvId;
 }
 
-function scope() {
+function getOwnerMediaScope() {
   const app = getApp();
   const babyUid = getCurrentBabyUid();
   return babyUid && app.globalData.openid ? app.globalData.openid + ':' + babyUid : '';
 }
 
 function cachedOwnerUrl(fileID) {
-  const current = scope();
+  const current = getOwnerMediaScope();
   const item = urlCache.get(fileID);
   return current && item?.scope === current && item.expiresAt > Date.now() ? item.url : '';
 }
@@ -27,7 +31,7 @@ async function callOwnerMedia(data) {
 }
 
 async function resolveOwnerUrls(fileIDs, forceRefresh = false) {
-  const current = scope();
+  const current = getOwnerMediaScope();
   const urls = new Map();
   if (!current) return urls;
   const missing = [];
@@ -38,7 +42,7 @@ async function resolveOwnerUrls(fileIDs, forceRefresh = false) {
   }
   for (let i = 0; i < missing.length; i += 50) {
     const response = await callOwnerMedia({ action: 'resolve', fileIDs: missing.slice(i, i + 50) });
-    if (scope() !== current) return new Map();
+    if (getOwnerMediaScope() !== current) return new Map();
     for (const { fileID, url } of response.files) {
       urls.set(fileID, url);
       if (urlCache.size >= 500) urlCache.delete(urlCache.keys().next().value);
@@ -85,6 +89,6 @@ async function deleteOwnerMedia(fileIDs) {
 }
 
 module.exports = {
-  isOwnerMedia, cachedOwnerUrl, resolveOwnerUrls, uploadOwnerMedia, uploadCheckedAvatar, deleteOwnerMedia,
+  isOwnerMedia, getOwnerMediaScope, cachedOwnerUrl, resolveOwnerUrls, uploadOwnerMedia, uploadCheckedAvatar, deleteOwnerMedia,
   invalidateOwnerUrl: id => urlCache.delete(id)
 };
