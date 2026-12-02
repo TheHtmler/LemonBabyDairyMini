@@ -7,7 +7,8 @@ const {
   buildEntryTargetPreview,
   summarizeFoodItems,
   normalizeSummary,
-  addSummaries
+  addSummaries,
+  subtractSummaries
 } = require('../../utils/nutritionTargetPreview');
 
 const FOOD_PICKER_SELECTION_KEY = 'meal_food_picker_selection';
@@ -237,6 +238,7 @@ Page({
   loadFoodPickerTargetContext() {
     const context = wx.getStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY);
     if (!context || context.schemaVersion !== 1) {
+      this.existingMealFoods = null;
       this.setData({
         quantityTargetContext: null,
         quantityTargetPreview: null
@@ -244,6 +246,7 @@ Page({
       return;
     }
 
+    this.existingMealFoods = new Map((context.existingFoods || []).map(item => [item.foodId, item]));
     this.setData({
       quantityTargetContext: {
         currentSummary: normalizeSummary(context.currentSummary || {}),
@@ -863,9 +866,7 @@ Page({
           initialQuantity: !isNaN(quantity) && quantity > 0 ? quantity : '',
           placeholder: !isNaN(quantity) && quantity > 0 ? `当前 ${quantity}` : '请输入',
           unit: food.baseUnit || 'g',
-          nutritionPreview: !isNaN(quantity) && quantity > 0
-            ? FoodModel.calculateNutrition(food, quantity)
-            : null
+          nutritionPreview: this.getQuantityNutritionPreview(food, quantity)
         };
       })
     }, () => {
@@ -920,6 +921,15 @@ Page({
       || null;
   },
 
+  getQuantityNutritionPreview(food, quantity) {
+    if (!food || !Number.isFinite(quantity) || quantity <= 0) return null;
+    const existing = this.existingMealFoods?.get(food._id);
+    if (existing && quantity === existing.quantity) {
+      return { ...existing.summary, proteinText: existing.summary.protein.toFixed(2) };
+    }
+    return FoodModel.calculateNutrition(food, quantity);
+  },
+
   refreshQuantityPreview(targetIndex) {
     const drafts = this.data.quantityDrafts || [];
     const updates = {};
@@ -931,42 +941,31 @@ Page({
       if (!draft) continue;
       const quantity = parseFloat(this.getQuantityDraftValue(draft, index));
       const food = this.findSelectedCartFood(draft.foodId);
-      updates[`quantityDrafts[${index}].nutritionPreview`] = !food || isNaN(quantity) || quantity <= 0
-        ? null
-        : FoodModel.calculateNutrition(food, quantity);
+      updates[`quantityDrafts[${index}].nutritionPreview`] = this.getQuantityNutritionPreview(food, quantity);
       if (index === this.data.quantityDraftInvalidIndex && !isNaN(quantity) && quantity > 0) {
         updates.quantityDraftInvalidIndex = -1;
         updates.quantityDraftScrollIntoView = '';
       }
     }
-    if (this.data.quantityTargetContext) {
-      const context = this.data.quantityTargetContext;
-      const draftSummary = addSummaries(
-        context.baseMealSummary || {},
-        this.buildQuantityDraftSummary()
-      );
-      updates.quantityTargetPreview = buildEntryTargetPreview({
-        currentSummary: context.currentSummary || {},
-        draftSummary,
-        previousSummary: context.previousSummary || {},
-        weight: context.weight,
-        targetPreferences: context.targetPreferences || {},
-        includeCalories: true
-      });
-    }
+    updates.quantityTargetPreview = this.buildQuantityTargetPreview();
     this.setData(updates);
   },
 
-  buildQuantityDraftSummary() {
+  buildQuantityDraftSummary(baseMealSummary) {
     const drafts = this.data.quantityDrafts || [];
     const items = [];
+    let replaced = normalizeSummary();
     for (let index = 0; index < drafts.length; index += 1) {
       const draft = drafts[index];
       const quantity = parseFloat(this.getQuantityDraftValue(draft, index));
-      if (isNaN(quantity) || quantity <= 0) continue;
-
       const food = this.findSelectedCartFood(draft.foodId);
       if (!food) continue;
+      const existing = this.existingMealFoods?.get(draft.foodId);
+      if (existing) {
+        if (quantity === existing.quantity) continue;
+        replaced = addSummaries(replaced, existing.summary);
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
       const nutrition = FoodModel.calculateNutrition(food, quantity);
       const protein = Number(nutrition.protein) || 0;
       const proteinSource = food.proteinSource || 'natural';
@@ -987,38 +986,34 @@ Page({
       items.push({
         nutrition: {
           ...nutrition,
-          naturalProtein,
-          specialProtein
+          calories: Math.round(nutrition.calories)
         },
         proteinSource,
         proteinQuality: food.proteinQuality || '',
         foodSnapshot: FoodModel.buildFoodSnapshot(food),
-        naturalProtein,
-        specialProtein
+        naturalProtein: Math.round(naturalProtein * 100) / 100,
+        specialProtein: Math.round(specialProtein * 100) / 100
       });
     }
-    return summarizeFoodItems(items);
+    return addSummaries(subtractSummaries(baseMealSummary, replaced), summarizeFoodItems(items));
   },
 
-  refreshQuantityTargetPreview() {
+  buildQuantityTargetPreview() {
     const context = this.data.quantityTargetContext;
-    if (!context) {
-      this.setData({ quantityTargetPreview: null });
-      return;
-    }
-    const draftSummary = addSummaries(
-      context.baseMealSummary || {},
-      this.buildQuantityDraftSummary()
-    );
-    const quantityTargetPreview = buildEntryTargetPreview({
+    if (!context) return null;
+    return buildEntryTargetPreview({
       currentSummary: context.currentSummary || {},
-      draftSummary,
+      draftSummary: this.buildQuantityDraftSummary(context.baseMealSummary),
       previousSummary: context.previousSummary || {},
+      showChangeFromPrevious: true,
       weight: context.weight,
       targetPreferences: context.targetPreferences || {},
       includeCalories: true
     });
-    this.setData({ quantityTargetPreview });
+  },
+
+  refreshQuantityTargetPreview() {
+    this.setData({ quantityTargetPreview: this.buildQuantityTargetPreview() });
   },
 
   async refreshQuantityTargetPreferences() {

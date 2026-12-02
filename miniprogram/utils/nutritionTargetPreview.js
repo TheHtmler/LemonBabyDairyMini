@@ -138,7 +138,9 @@ function buildGoalRow({
     valueWithUnitText: formatAmount(actualValue, unit),
     pctText: formatPercentText(pct),
     targetText: hasTarget ? `${formatFixed(targetValue, precision)}${unit}` : '',
-    draftText: `本次增加 +${formatAmount(draftValue, unit)}`,
+    draftText: draftValue < 0
+      ? `本次减少 ${formatAmount(-draftValue, unit)}`
+      : `本次增加 +${formatAmount(draftValue, unit)}`,
     actionText: overAmount > 0 ? '仍然保存' : '保存',
     premiumProtein: premiumValue,
     premiumRatio: premiumRatioValue,
@@ -171,7 +173,7 @@ function buildCalorieNote({ actual, draft, target, includeCalories }) {
   return {
     visible: true,
     ...row,
-    text: `本次 +${row.draft} kcal · ${relation}`
+    text: `本次 ${row.draft >= 0 ? '+' : ''}${row.draft} kcal · ${relation}`
   };
 }
 
@@ -179,13 +181,15 @@ function buildEntryTargetPreview({
   currentSummary = {},
   draftSummary = {},
   previousSummary = {},
+  showChangeFromPrevious = false,
   weight = 0,
   targetPreferences = {},
   includeCalories = true
 } = {}) {
   const safeWeight = toNumber(weight);
   const draft = normalizeSummary(draftSummary);
-  const baseAfterRemovingPrevious = subtractSummaries(currentSummary, previousSummary);
+  const previous = normalizeSummary(previousSummary);
+  const baseAfterRemovingPrevious = subtractSummaries(currentSummary, previous);
   const afterSave = addSummaries(baseAfterRemovingPrevious, draft);
   const naturalTarget = safeWeight * toNumber(targetPreferences.naturalProteinCoefficient);
   const specialTarget = safeWeight * toNumber(targetPreferences.specialProteinCoefficient);
@@ -201,7 +205,7 @@ function buildEntryTargetPreview({
       displayLabel: '天然蛋白',
       tone: 'nat',
       actual: afterSave.naturalProtein,
-      draft: draft.naturalProtein,
+      draft: showChangeFromPrevious ? draft.naturalProtein - previous.naturalProtein : draft.naturalProtein,
       target: naturalTarget,
       unit: 'g',
       premiumProtein: afterSave.premiumProtein,
@@ -214,7 +218,7 @@ function buildEntryTargetPreview({
       displayLabel: '特殊蛋白',
       tone: 'spe',
       actual: afterSave.specialProtein,
-      draft: draft.specialProtein,
+      draft: showChangeFromPrevious ? draft.specialProtein - previous.specialProtein : draft.specialProtein,
       target: specialTarget,
       unit: 'g'
     })
@@ -224,12 +228,12 @@ function buildEntryTargetPreview({
     weight: safeWeight,
     currentSummary: normalizeSummary(currentSummary),
     draftSummary: draft,
-    previousSummary: normalizeSummary(previousSummary),
+    previousSummary: previous,
     afterSaveSummary: afterSave,
     proteinRows,
     calorieNote: buildCalorieNote({
       actual: afterSave.calories,
-      draft: draft.calories,
+      draft: showChangeFromPrevious ? draft.calories - previous.calories : draft.calories,
       target: calorieTarget,
       includeCalories
     }),

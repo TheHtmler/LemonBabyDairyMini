@@ -227,17 +227,6 @@ function writeFoodSelectionItems(items = []) {
   });
 }
 
-function writeFoodPickerTargetContext(context = {}) {
-  wx.setStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY, {
-    schemaVersion: 1,
-    currentSummary: normalizeSummary(context.currentSummary || {}),
-    previousSummary: normalizeSummary(context.previousSummary || {}),
-    baseMealSummary: normalizeSummary(context.baseMealSummary || {}),
-    weight: context.weight || '',
-    targetPreferences: context.targetPreferences || {}
-  });
-}
-
 function writeRecipeBatchTargetContext(context = {}) {
   wx.setStorageSync(RECIPE_DAY_PROTEIN_CONTEXT_KEY, {
     schemaVersion: 2,
@@ -736,6 +725,7 @@ Page({
       currentSummary: targetContext.currentSummary || {},
       draftSummary: mealSummary,
       previousSummary: this.data.mode === 'edit' ? this.data.originalMealSummary : {},
+      showChangeFromPrevious: true,
       weight: targetContext.weight,
       targetPreferences: targetContext.targetPreferences || {},
       includeCalories: true
@@ -966,27 +956,40 @@ Page({
     });
   },
 
+  writeFoodPickerTargetContext() {
+    const items = this.data.mealDraft.items || [];
+    const existingFoods = new Map();
+    for (const item of items) {
+      // 与回填规则一致，同一种食物只更新第一条，历史重复条目仍按原份量计入。
+      if (!item.foodId || !item.quantity || existingFoods.has(item.foodId)) continue;
+      existingFoods.set(item.foodId, {
+        foodId: item.foodId,
+        quantity: Number(item.quantity),
+        summary: summarizeFoodItems([item])
+      });
+    }
+    const foods = Array.from(existingFoods.values());
+    const context = this.data.targetContext || {};
+    wx.setStorageSync(FOOD_PICKER_TARGET_CONTEXT_KEY, {
+      schemaVersion: 1,
+      currentSummary: normalizeSummary(context.currentSummary),
+      previousSummary: normalizeSummary(this.data.mode === 'edit' ? this.data.originalMealSummary : {}),
+      baseMealSummary: summarizeFoodItems(items),
+      ...(foods.length ? { existingFoods: foods } : {}),
+      weight: context.weight || '',
+      targetPreferences: context.targetPreferences || {}
+    });
+    return foods;
+  },
+
   async openFoodDrawer() {
     if (await this.ensureTargetContextLoaded() === false) return;
-    const currentItems = (this.data.mealDraft.items || [])
-      .map(item => ({
-        foodId: item.foodId,
-        quantity: item.quantity
-      }))
-      .filter(item => item.foodId && item.quantity);
-    if (currentItems.length) {
-      writeFoodSelectionItems(currentItems);
+    const existingFoods = this.writeFoodPickerTargetContext();
+    if (existingFoods.length) {
+      writeFoodSelectionItems(existingFoods);
     } else {
       wx.removeStorageSync(FOOD_PICKER_SELECTION_KEY);
     }
-    const targetContext = this.data.targetContext || {};
-    writeFoodPickerTargetContext({
-      currentSummary: targetContext.currentSummary || {},
-      previousSummary: this.data.mode === 'edit' ? this.data.originalMealSummary : {},
-      baseMealSummary: summarizeFoodItems(this.data.mealDraft.items || []),
-      weight: targetContext.weight,
-      targetPreferences: targetContext.targetPreferences || {}
-    });
     wx.navigateTo({
       url: '/pkg-records/food-picker/index'
     });
@@ -1184,14 +1187,7 @@ Page({
       batchFoodDrafts: []
     }, async () => {
       if (await this.ensureTargetContextLoaded() === false) return;
-      const targetContext = this.data.targetContext || {};
-      writeFoodPickerTargetContext({
-        currentSummary: targetContext.currentSummary || {},
-        previousSummary: this.data.mode === 'edit' ? this.data.originalMealSummary : {},
-        baseMealSummary: summarizeFoodItems(this.data.mealDraft.items || []),
-        weight: targetContext.weight,
-        targetPreferences: targetContext.targetPreferences || {}
-      });
+      this.writeFoodPickerTargetContext();
       wx.navigateTo({
         url: '/pkg-records/food-picker/index'
       });
@@ -1527,6 +1523,10 @@ Page({
     for (let index = 0; index < selectedItems.length; index += 1) {
       const { food, quantity } = selectedItems[index];
       const existingIndex = items.findIndex(item => item.foodId === food?._id);
+      if (existingIndex >= 0 && Number(items[existingIndex].quantity) === Number(quantity)) {
+        // 原份量沿用已记录的营养，避免食物库后续修改影响历史记录。
+        continue;
+      }
       const nextItem = this.buildMealItemFromFoodDraft({
         foodId: food?._id,
         food,
@@ -1544,6 +1544,7 @@ Page({
         addedCount += 1;
       }
     }
+    if (!addedCount && !updatedCount) return;
     this.setData({
       'mealDraft.items': items,
       mealSummary: calculateMealSummary(items),
