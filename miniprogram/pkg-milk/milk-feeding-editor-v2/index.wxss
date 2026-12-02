@@ -679,34 +679,6 @@
   line-height: 1;
 }
 
-.notes-input {
-  width: 100%;
-  min-height: 116rpx;
-  border-radius: 16rpx;
-  padding: 14rpx 16rpx;
-  box-sizing: border-box;
-  background: rgba(255, 248, 228, 0.88);
-  font-size: 23rpx;
-  color: #2d220d;
-}
-
-.compact-notes-input {
-  min-height: 108rpx;
-}
-
-.notes-card {
-  margin-bottom: 12rpx;
-}
-
-.compact-notes-card {
-  padding: 16rpx 18rpx;
-  margin-top: -2rpx;
-}
-
-.compact-notes-card .panel-header {
-  margin-bottom: 8rpx;
-}
-
 .partial-intake-card {
   padding: 14rpx 18rpx;
   margin-bottom: 12rpx;
@@ -1539,11 +1511,9 @@
 .elder-form .add-source-title,
 .elder-form .empty-state,
 .elder-form .partial-intake-title { font-size: 36rpx; line-height: 1.5; }
-.elder-form .field-input,
-.elder-form .notes-input { font-size: 38rpx; line-height: 1.5; }
+.elder-form .field-input { font-size: 38rpx; line-height: 1.5; }
 .elder-form .field-input { height: 88rpx; }
 .elder-form .primary-input-shell { min-height: 104rpx; }
-.elder-form .notes-input { min-height: 180rpx; height: 180rpx; padding: 20rpx; }
 .elder-form .add-source-button,
 .elder-form .remove-link,
 .elder-form .partial-intake-toggle,

@@ -74,7 +74,7 @@ function buildFoodMeals(foodRecords) {
     const time = resolveRecordTime(record.mealTime, record.time, record.recordedAt, record.recordTime);
     if (!meals.has(key)) {
       meals.set(key, { id: `food:${key}`, type: 'food', label: '食物', ...time, content: '', items: [],
-        mealBatchId: record.mealBatchId || '', recordIds: [], recordVersions: {}, mealNotes: new Set() });
+        mealBatchId: record.mealBatchId || '', recordIds: [], recordVersions: {} });
     }
     const meal = meals.get(key);
     if (record._id || record.id) {
@@ -84,22 +84,19 @@ function buildFoodMeals(foodRecords) {
     }
     if (!meal.content && hasValue(record.mealLabel)) meal.content = String(record.mealLabel).trim();
     if (meal.sortValue < 0 && time.sortValue >= 0) Object.assign(meal, time);
-    if (hasValue(record.mealNote)) meal.mealNotes.add(String(record.mealNote).trim());
     meal.items.push({
       id: String(record._id || record.id || index),
       name: record.foodName || (record.foodSnapshot && record.foodSnapshot.name) || record.nameSnapshot || '食物',
       amount: quantityText(record.quantity, record.unit || '') || '未填写数量',
-      notes: hasValue(record.notes) ? String(record.notes).trim() : '',
       sortOrder: hasValue(record.sortOrder) && Number.isFinite(Number(record.sortOrder)) ? Number(record.sortOrder) : index
     });
   });
-  return Array.from(meals.values()).map(({ mealNotes, ...meal }) => ({
+  return Array.from(meals.values()).map(meal => ({
     ...meal,
     recordId: meal.recordIds[0] || '',
     canManage: meal.recordIds.length === meal.items.length && meal.recordIds.length > 0,
     content: meal.content || '食物记录',
-    items: meal.items.sort((first, second) => first.sortOrder - second.sortOrder),
-    notes: Array.from(mealNotes).join('；')
+    items: meal.items.sort((first, second) => first.sortOrder - second.sortOrder)
   }));
 }
 
@@ -124,7 +121,7 @@ function buildElderRecords(daily = {}) {
     const milkItems = buildMilkItems(record);
     const content = milkItems.map(item => `${item.name}${item.badge ? ' ' + item.badge : ''}：${item.amountText}`).join('；')
       || quantityText(record.consumedBottleVolume ?? milkRecordVolumes(record).total, 'ml') || '喂奶记录';
-    append('milk', '喂奶', record, index, content, [record.startTime, record.startDateTime]);
+    append('milk', '喂奶', record, index, content, [record.startTime, record.startDateTime], '');
     records[records.length - 1].milkItems = milkItems;
   });
 

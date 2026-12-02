@@ -529,7 +529,6 @@ Page({
     mealDraft: {
       mealTime: '',
       mealLabel: '',
-      mealNote: '',
       items: []
     },
     mealSummary: createEmptyMealSummary(),
@@ -589,7 +588,6 @@ Page({
       mealDraft: {
         mealTime,
         mealLabel: getDefaultMealLabel(mealTime),
-        mealNote: '',
         items: []
       },
       mealSummary: createEmptyMealSummary()
@@ -891,10 +889,6 @@ Page({
     const { label } = e.currentTarget.dataset;
     if (!label) return;
     this.setData({ 'mealDraft.mealLabel': label });
-  },
-
-  onMealNoteInput(e) {
-    this.setData({ 'mealDraft.mealNote': e.detail.value || '' });
   },
 
   openAddTypeSheet() {
@@ -1752,7 +1746,6 @@ Page({
           return withPremiumProteinDisplay({
             localId: intake._id || `meal_recipe_${index}`,
             originalIntakeId: intake._id || '',
-            notes: intake.notes || '',
             createdAt: intake.createdAt || null,
             createdBy: intake.createdBy || '',
             foodId: '',
@@ -1817,7 +1810,6 @@ Page({
         return withPremiumProteinDisplay({
           localId: intake._id || `meal_item_${index}`,
           originalIntakeId: intake._id || '',
-          notes: intake.notes || '',
           createdAt: intake.createdAt || null,
           createdBy: intake.createdBy || '',
           foodId: intake.foodId || '',
@@ -1853,7 +1845,6 @@ Page({
         mealDraft: {
           mealTime: originalMealTime || formatTime(new Date()),
           mealLabel: firstIntake.mealLabel || getDefaultMealLabel(firstIntake.mealTime || firstIntake.recordedAt || ''),
-          mealNote: firstIntake.mealNote || '',
           items
         },
         mealSummary: calculateMealSummary(items),
@@ -1871,7 +1862,7 @@ Page({
   },
 
   buildMealIntakes(mealBatchId) {
-    const { mealTime, mealLabel, mealNote, items } = this.data.mealDraft;
+    const { mealTime, mealLabel, items } = this.data.mealDraft;
     const now = new Date();
     return (items || []).map((item, index) => {
       const baseFields = {
@@ -1879,13 +1870,11 @@ Page({
         type: 'food',
         foodType: 'food',
         nameSnapshot: item.recipeName || item.nameSnapshot,
-        notes: String(item.notes || '').trim(),
         recordedAt: mealTime,
         time: mealTime,
         mealBatchId,
         mealTime,
         mealLabel,
-        mealNote: String(mealNote || '').trim(),
         sortOrder: index,
         createdAt: item.createdAt || now,
         updatedAt: now,
@@ -2103,7 +2092,7 @@ Page({
 
       const savedMealIntakes = mealIntakes.map((record, index) => ({
         ...record,
-        _id: saveResult?.createdIds?.[index] || record._id,
+        _id: saveResult?.recordIds?.[index] || record._id,
         date: this.data.selectedDate
       }));
       const nextMealTimeKey = `${this.data.selectedDate} ${this.data.mealDraft.mealTime || ''}`;

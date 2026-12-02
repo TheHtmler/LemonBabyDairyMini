@@ -139,7 +139,6 @@ function normalizeFoodIntakeRecord(record = {}) {
     unit: record.unit || 'g',
     nutrition: normalizeNutrition(record.nutrition),
     completionPercent: toNumber(record.completionPercent, 100),
-    notes: record.notes || '',
     legacySource: record.legacySource || {
       collection: '',
       recordId: '',
@@ -158,8 +157,15 @@ function normalizeFoodIntakeRecord(record = {}) {
   return normalizedRecord;
 }
 
+function buildFoodIntakeWriteFields(data) {
+  const fields = stripProtectedAuditFields(data);
+  delete fields.notes;
+  delete fields.mealNote;
+  return fields;
+}
+
 function normalizeFoodIntakeUpdate(data = {}) {
-  const updateData = stripProtectedAuditFields(data);
+  const updateData = buildFoodIntakeWriteFields(data);
 
   if (Object.prototype.hasOwnProperty.call(updateData, 'quantity')) {
     updateData.quantity = toNumber(updateData.quantity);
@@ -268,7 +274,7 @@ async function loadAllFoodIntakes({ where = {}, orderBy = null, batchSize = DB_R
 async function createFoodIntake(data = {}) {
   const timestamp = serverDate();
   const operatorOpenid = resolveOperatorOpenid(data);
-  const normalized = normalizeFoodIntakeRecord(stripProtectedAuditFields(data));
+  const normalized = normalizeFoodIntakeRecord(buildFoodIntakeWriteFields(data));
   const res = await foodIntakeCollection.add({
     data: {
       ...normalized,
@@ -382,22 +388,35 @@ async function replaceMealBatch(options = {}) {
     records = [],
     operatorOpenid = ''
   } = options;
-  const deleteResult = await deleteMealBatch(babyUid, date, mealBatchId, {
-    babyUid,
-    operatorOpenid
-  });
-  const createdIds = await createFoodIntakes(records, {
+  const existing = await findByMealBatch(babyUid, date, mealBatchId);
+  const existingIds = new Set(existing.map(record => record._id).filter(Boolean));
+  const defaults = {
     babyUid,
     date,
     mealBatchId,
-    operatorOpenid,
-    source: options.source || 'meal_editor_v2'
-  });
+    source: options.source || 'meal_editor_v2',
+    operatorOpenid
+  };
+  // 同一条记录原位更新，编辑数量或时间时保留该条历史备注。
+  const saved = await Promise.all(records.map(async (record, index) => {
+    const payload = { ...record, ...defaults, sortOrder: normalizeSortOrder(record.sortOrder, index) };
+    if (existingIds.has(record._id)) {
+      await updateFoodIntake(record._id, payload);
+      return { id: record._id, created: false };
+    }
+    const result = await createFoodIntake(payload);
+    return { id: result._id, created: true };
+  }));
+  const recordIds = saved.map(result => result.id);
+  const retainedIds = new Set(recordIds);
+  const deletedIds = [...existingIds].filter(id => !retainedIds.has(id));
+  await Promise.all(deletedIds.map(id => softDeleteFoodIntake(id, { babyUid, operatorOpenid })));
 
   return {
-    deletedCount: deleteResult.deletedCount,
-    deletedIds: deleteResult.deletedIds,
-    createdIds
+    deletedCount: deletedIds.length,
+    deletedIds,
+    createdIds: saved.filter(result => result.created).map(result => result.id),
+    recordIds
   };
 }
 

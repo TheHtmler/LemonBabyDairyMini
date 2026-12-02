@@ -1,6 +1,6 @@
 <view class="container">
   <!-- Loading 遮罩 -->
-  <view class="loading-mask" wx:if="{{isInitializing}}">
+  <view class="loading-mask" wx:if="{{isInitializing || initFailed}}">
     <view class="loading-content">
       <view class="loading-logo {{initProgress >= 100 ? 'entering' : 'working'}}">
         <image class="milk-lemon-art" src="/images/milk-lemon-loading.png" mode="aspectFit"></image>
@@ -18,30 +18,11 @@
     <view class="title">柠檬宝宝喂养记录</view>
   </view>
 
-  <!-- 角色选择说明 -->
-  <view class="guide-text">
-    <text>请选择您的角色</text>
-  </view>
-
-  <!-- 角色选择卡片 -->
   <view class="role-cards">
-    <!-- 创建者角色 -->
-    <view class="role-card creator" bindtap="selectRole" data-role="creator">
+    <button class="role-card creator" bindtap="startRecording">
       <image class="role-icon" src="/images/icons/creator.svg" mode="aspectFit"></image>
-      <view class="role-name">创建者</view>
-      <view class="role-desc">我是宝宝的主要照顾者</view>
-    </view>
-
-    <!-- 参与者角色 -->
-    <view class="role-card participant" bindtap="selectRole" data-role="participant">
-      <image class="role-icon" src="/images/icons/participant.svg" mode="aspectFit"></image>
-      <view class="role-name">参与者</view>
-      <view class="role-desc">我是宝宝家庭的成员</view>
-    </view>
+      <view class="role-name">{{isLoggedOut ? '重新登录' : '创建宝宝档案'}}</view>
+      <view class="role-desc">记录宝宝的喂养与成长</view>
+    </button>
   </view>
-
-  <!-- 底部说明文字 -->
-  <view class="footer-text">
-    <text>选择角色后将进入宝宝信息填写页面</text>
-  </view>
-</view> 
+</view>

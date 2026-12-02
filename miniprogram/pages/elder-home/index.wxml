@@ -93,10 +93,9 @@
               <text class="elder-meal-name">{{food.name}}</text>
               <text class="elder-meal-amount">{{food.amount}}</text>
             </view>
-            <text wx:if="{{food.notes}}" class="elder-meal-item-note">{{food.notes}}</text>
           </view>
         </view>
-        <text wx:if="{{item.notes}}" class="elder-record-notes">{{item.type === 'food' ? '本餐备注' : '备注'}}：{{item.notes}}</text>
+        <text wx:if="{{item.notes}}" class="elder-record-notes">备注：{{item.notes}}</text>
         <view wx:if="{{item.canManage}}" class="elder-record-actions">
           <button class="elder-record-edit" plain data-id="{{item.id}}" bindtap="editRecord" disabled="{{loading || error || deletingRecordId}}">{{item.type === 'food' ? '编辑这餐' : '编辑'}}</button>
           <button class="elder-record-delete" plain data-id="{{item.id}}" bindtap="deleteRecord" disabled="{{loading || error || deletingRecordId}}">{{deletingRecordId === item.id ? '处理中…' : (item.type === 'food' ? '删除这餐' : '删除')}}</button>

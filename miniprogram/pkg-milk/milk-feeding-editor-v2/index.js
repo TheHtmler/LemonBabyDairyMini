@@ -345,7 +345,6 @@ Page({
     },
     recentDefaultsLoaded: false,
     recentDefaultText: '',
-    notes: '',
     loading: false,
     partialIntakeExpanded: false,
     preparedFinalVolumeInput: '',
@@ -652,12 +651,6 @@ Page({
       if (this.isCurrentDateContextRequest(request)) this.setData({ contextLoading: false });
       this.setData({ dateChanging: false });
     }
-  },
-
-  onNotesInput(e) {
-    this.setData({
-      notes: e.detail.value
-    });
   },
 
   noop() {},
@@ -1367,7 +1360,6 @@ Page({
       editingRecordId: recordId,
       startTime: record.startTime || this.data.startTime,
       endTime: record.endTime || '',
-      notes: record.notes || '',
       weight: toInputValue(basicInfo.weight || this.data.weight),
       height: toInputValue(basicInfo.height || this.data.height),
       naturalProteinCoefficientInput: toInputValue(basicInfo.naturalProteinCoefficient || this.data.naturalProteinCoefficientInput),
@@ -1777,8 +1769,7 @@ Page({
       endDateTime: this.data.endTime ? buildDateTime(this.data.selectedDate, this.data.endTime) : null,
       formulaComponents: partial.formulaComponents,
       nutritionSummary: partial.nutritionSummary,
-      basicInfoSnapshot: this.buildBasicInfoSnapshot(),
-      notes: this.data.notes || ''
+      basicInfoSnapshot: this.buildBasicInfoSnapshot()
     };
 
     if (partial.preparedComponents) {

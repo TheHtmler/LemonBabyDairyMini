@@ -1,16 +1,7 @@
 <view class="member-page">
   <view class="hero-card">
     <text class="hero-title">成员管理</text>
-    <text class="hero-subtitle">邀请家人一起记录，也可以备注或解除已加入的参与者。</text>
-  </view>
-
-  <view class="invite-strip" bindtap="onInviteMember">
-    <view class="invite-mark">🍋</view>
-    <view class="invite-copy">
-      <text class="invite-title">分享邀请码</text>
-      <text class="invite-desc">30 天有效，家人确认后即可加入协作记录。</text>
-    </view>
-    <text class="invite-arrow">去邀请</text>
+    <text class="hero-subtitle">可以查看、备注或解除已加入的参与者。</text>
   </view>
 
   <view wx:if="{{loading}}" class="state-card">
@@ -19,7 +10,6 @@
 
   <view wx:elif="{{members.length === 0}}" class="empty-card">
     <text class="empty-title">暂无参与者</text>
-    <text class="empty-copy">家人通过邀请码加入后，会出现在这里。</text>
   </view>
 
   <view wx:else class="member-list">

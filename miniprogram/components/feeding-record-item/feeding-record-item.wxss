@@ -127,9 +127,3 @@
 .feeding-detail .detail {
   color: #555555;
 }
-
-.feeding-notes {
-  margin-top: 6rpx;
-  font-size: 24rpx;
-  color: #888888;
-}

@@ -24,6 +24,12 @@ function serverDate() {
   return db.serverDate();
 }
 
+function buildFeedingWriteFields(data) {
+  const fields = stripProtectedAuditFields(data);
+  delete fields.notes;
+  return fields;
+}
+
 function createEmptyBasicInfoSnapshot(source = 'empty') {
   return {
     weight: '',
@@ -475,7 +481,7 @@ class FeedingRecordV2Model {
     const operatorOpenid = resolveOperatorOpenid(data);
     const res = await feedingRecordV2Collection.add({
       data: {
-        ...stripProtectedAuditFields(data),
+        ...buildFeedingWriteFields(data),
         source: 'milk_feeding_v2',
         ...buildCreateAuditFields({
           timestamp,
@@ -494,7 +500,7 @@ class FeedingRecordV2Model {
     const previous = await getFeedingRecordById(recordId);
     const operatorOpenid = resolveOperatorOpenid(data);
     const updateData = {
-      ...stripProtectedAuditFields(data),
+      ...buildFeedingWriteFields(data),
       ...buildUpdateAuditFields({
         timestamp: serverDate(),
         operatorOpenid

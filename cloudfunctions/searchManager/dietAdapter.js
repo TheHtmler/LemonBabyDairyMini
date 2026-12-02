@@ -24,7 +24,7 @@ function normalizeDietCandidate(doc, member, ref, babyUid) {
   const time = timeOf(member.time || member.recordedAt || doc.startTime || doc.time || doc.recordedAt);
   const aliases = [];
   const candidate = { id: hash([ref.source, doc._id, ref.offset]), type, source: 'history', sourceId: doc._id, groupKey: hash(identity), name: String(name).slice(0, 240), aliases,
-    searchText: searchText([name, member.notes, member.mealType, doc.notes, doc.mealType, snapshot.category, ...(type === 'recipe' ? (((member.recipeSource || {}).ingredientsSnapshot) || []).map(x => x.foodName || (x.foodSnapshot || {}).name || '') : [])].filter(Boolean).join(' ')),
+    searchText: searchText([name, member.mealType, doc.mealType, snapshot.category, ...(type === 'recipe' ? (((member.recipeSource || {}).ingredientsSnapshot) || []).map(x => x.foodName || (x.foodSnapshot || {}).name || '') : [])].filter(Boolean).join(' ')),
     image: typeof snapshot.image === 'string' ? snapshot.image : '',
     date, time, actualQuantity: quantity, actualUnit: unit, nutritionBasis: basis, nutrients: normalizeNutrients(raw, evidenceFor(snapshot), basis),
     provenance: { fieldSources: (snapshot.recognitionMeta || {}).fieldSources || {}, kind: 'historical_snapshot' },

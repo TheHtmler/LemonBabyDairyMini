@@ -836,12 +836,10 @@ function foodIntakeRecordToLegacyIntake(record = {}) {
     // 迁移数据可能保留旧文档 id；主删除路径已经走 food_intake_records。
     legacyRecordId: record.legacyRecordId || '',
     milkType: '',
-    notes: record.notes || '',
     recordedAt: record.time || formatTimeFromDate(record.recordedAt),
     mealBatchId: record.mealBatchId || '',
     mealTime: record.time || formatTimeFromDate(record.recordedAt),
     mealLabel: record.mealLabel || '',
-    mealNote: record.mealNote || '',
     sourceType: record.sourceType || 'manual_food',
     recipeSource: FoodIntakeRecordModel.normalizeRecipeSource(record.recipeSource),
     sortOrder: record.sortOrder || 0,
@@ -961,7 +959,6 @@ function groupFoodIntakesByMeal(intakes = []) {
         mealBatchId: intake.mealBatchId || '',
         mealLabel: intake.mealLabel || '食物记录',
         mealTime,
-        mealNote: intake.mealNote || '',
         sortKey: Number(String(mealTime).replace(':', '')) || 0,
         itemCount: 0,
         summary: {
@@ -1008,10 +1005,6 @@ function groupFoodIntakesByMeal(intakes = []) {
       hasValidCompletionPercent: enrichedIntake.hasValidCompletionPercent,
       hasPlannedQuantity: enrichedIntake.hasPlannedQuantity
     });
-
-    if (!group.mealNote && intake.mealNote) {
-      group.mealNote = intake.mealNote;
-    }
   });
 
   return Array.from(groups.values())
@@ -1352,6 +1345,7 @@ function cloneV2FeedingForDate(feeding = {}, selectedDate, babyUid) {
     createdAt,
     updatedAt,
     deletedAt,
+    notes,
     ...rest
   } = feeding;
 
@@ -1373,6 +1367,8 @@ function cloneIntakeForDate(intake = {}, openid = '') {
     createdAt,
     updatedAt,
     createdBy,
+    notes,
+    mealNote,
     ...rest
   } = intake;
 
@@ -1511,8 +1507,7 @@ function createDataRecordsPageConfig(options = {}) {
       unit: '',
       nutritionPreview: null,
       proteinSource: 'natural',
-      recordTime: '',
-      notes: ''
+      recordTime: ''
     },
     foodExperiment: {
       foodId: '',
@@ -1520,8 +1515,7 @@ function createDataRecordsPageConfig(options = {}) {
       quantity: '',
       unit: '',
       nutritionPreview: null,
-      recordTime: '',
-      notes: ''
+      recordTime: ''
     },
     foodExperimentSearchQuery: '',
     foodExperimentCategories: [],
@@ -1610,8 +1604,7 @@ function createDataRecordsPageConfig(options = {}) {
       naturalMilkType: 'breast',
       totalVolume: '',
       specialMilkVolume: 0,
-      specialMilkPowder: 0,
-      notes: ''
+      specialMilkPowder: 0
     },
     newFeedingDisplay: null,
     newMedication: {
@@ -1724,7 +1717,6 @@ function createDataRecordsPageConfig(options = {}) {
       'newFoodIntake.nutritionPreview': null,
       'newFoodIntake.proteinSource': defaultFood?.proteinSource || 'natural',
       'newFoodIntake.recordTime': recordTime,
-      'newFoodIntake.notes': '',
       foodModalMode: 'create',
       editingFoodIntakeId: '',
       editingFoodIntakeIndex: -1,
@@ -1750,8 +1742,7 @@ function createDataRecordsPageConfig(options = {}) {
         unit: '',
         nutritionPreview: null,
         proteinSource: 'natural',
-        recordTime: '',
-        notes: ''
+        recordTime: ''
       },
       foodSearchQuery: '',
       filteredFoodOptions: [],
@@ -1783,8 +1774,7 @@ function createDataRecordsPageConfig(options = {}) {
         quantity: '',
         unit: '',
         nutritionPreview: null,
-        recordTime: recordTime,
-        notes: ''
+        recordTime: recordTime
       },
       foodExperimentSearchQuery: '',
       foodExperimentStep: 'select',
@@ -2105,8 +2095,7 @@ function createDataRecordsPageConfig(options = {}) {
         quantity: '',
         unit: '',
         nutritionPreview: null,
-        recordTime: '',
-        notes: ''
+        recordTime: ''
       },
       foodExperimentSearchQuery: '',
       foodExperimentCategories: [],
@@ -2313,14 +2302,8 @@ function createDataRecordsPageConfig(options = {}) {
     });
   },
 
-  onFoodExperimentNotesInput(e) {
-    this.setData({
-      'foodExperiment.notes': e.detail.value
-    });
-  },
-
   async saveFoodIntakeExperiment() {
-    const { foodId, food, quantity, recordTime, nutritionPreview, notes } = this.data.foodExperiment;
+    const { foodId, food, quantity, recordTime, nutritionPreview } = this.data.foodExperiment;
     if (!foodId || !food) {
       wx.showToast({ title: '请选择食物', icon: 'none' });
       return;
@@ -2336,8 +2319,7 @@ function createDataRecordsPageConfig(options = {}) {
         unit: unit,
         nutritionPreview: nutritionPreview,
         proteinSource: food.proteinSource || 'natural',
-        recordTime: recordTime,
-        notes: notes || ''
+        recordTime: recordTime
       },
       ...(isEdit ? {} : {
         foodModalMode: 'create',
@@ -2568,12 +2550,6 @@ function createDataRecordsPageConfig(options = {}) {
     });
   },
 
-  onFoodNotesInput(e) {
-    this.setData({
-      'newFoodIntake.notes': e.detail.value
-    });
-  },
-
   async openEditFoodModal(e) {
     const { index, id } = e.currentTarget.dataset;
     const foodIntakes = this.data.foodIntakes || [];
@@ -2617,8 +2593,7 @@ function createDataRecordsPageConfig(options = {}) {
         quantity: target.quantity,
         unit: target.unit || this._getFoodUnit(selectedFood),
         nutritionPreview: target.nutrition ? withProteinNutritionDisplay(target.nutrition) : null,
-        recordTime: recordTime,
-        notes: target.notes || ''
+        recordTime: recordTime
       },
       foodExperimentSearchQuery: '',
       foodExperimentStep: 'form',
@@ -2755,7 +2730,7 @@ function createDataRecordsPageConfig(options = {}) {
   },
 
   async saveFoodIntake() {
-    const { foodId, food, quantity, recordTime, nutritionPreview, proteinSource, notes } = this.data.newFoodIntake;
+    const { foodId, food, quantity, recordTime, nutritionPreview, proteinSource } = this.data.newFoodIntake;
     if (!foodId || !food) {
       wx.showToast({ title: '请选择食物', icon: 'none' });
       return;
@@ -2821,7 +2796,6 @@ function createDataRecordsPageConfig(options = {}) {
       updatedAt: now,
       createdBy: wx.getStorageSync('openid') || ''
     };
-    intake.notes = String(notes || '').trim();
 
     const isEdit = this.data.foodModalMode === 'edit' && this.data.editingFoodIntakeId;
     try {
@@ -3964,9 +3938,7 @@ function createDataRecordsPageConfig(options = {}) {
         carbs: nutrition.carbs || 0,
         fiber: nutrition.fiber || 0
       },
-      notes: String(intake.notes || '').trim(),
-      mealLabel: intake.mealLabel || '',
-      mealNote: String(intake.mealNote || '').trim()
+      mealLabel: intake.mealLabel || ''
     };
   },
 
@@ -5303,8 +5275,7 @@ function createDataRecordsPageConfig(options = {}) {
       naturalMilkType: defaultValues.naturalMilkType || 'breast',
       specialMilkVolume: defaultValues.specialMilkVolume,
       totalVolume: totalVolume.toString(),
-      specialMilkPowder: specialMilkPowder,
-      notes: ''
+      specialMilkPowder: specialMilkPowder
     };
 
     if (!this.ensureFeedingSettings('new', newFeeding)) {
@@ -5569,11 +5540,6 @@ function createDataRecordsPageConfig(options = {}) {
         babyUid: babyUid,          // 添加宝宝UID关联
         createdAt: new Date()      // 添加创建时间戳
       };
-      const feedingNotes = (this.data.newFeeding.notes || '').trim();
-      if (feedingNotes) {
-        feeding.notes = feedingNotes;
-      }
-
       const existingRecord = pickPrimaryFeedingRecord(res.data || []);
       const targetId = existingRecord?._id || (await findOrCreateDailyRecord(this.data.selectedDate, babyUid, this.buildPersistedBasicInfoForDate({}, this.data.selectedDate))).recordId;
       await db.collection('feeding_records').doc(targetId).update({
@@ -6275,8 +6241,7 @@ function createDataRecordsPageConfig(options = {}) {
             ? feedingCalculator.getFormulaMilkPowder(editingFeeding, this.data.nutritionSettings || {})
             : 0,
           specialMilkPowder: feedingCalculator.getSpecialMilkPowder(editingFeeding, this.data.nutritionSettings || {}),
-          babyUid: babyUid, // 确保记录包含babyUid
-          notes: editingFeeding.notes || ''
+          babyUid: babyUid // 确保记录包含babyUid
         };
         
         // 更新数据库

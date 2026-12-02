@@ -3,6 +3,8 @@ const crypto = require('crypto');
 const { fail } = require('./lib/search');
 const { hash, getDocument } = require('./access');
 const COLLECTION = 'search_query_sessions';
+// 旧缓存的食物明细可能包含历史备注。
+const RESPONSE_CACHE_SCOPE = 'search-v2-request-without-record-notes';
 function signature(body, secret) { return crypto.createHmac('sha256', secret).update('search-context-v2:' + body).digest('hex'); }
 function createContextRepository({ db, accessContext, secret, now }) {
   if (typeof secret !== 'string' || secret.length < 32) fail('CONFIG_MISSING', '搜索服务尚未配置，请稍后再试');
@@ -38,7 +40,7 @@ function createContextRepository({ db, accessContext, secret, now }) {
   }
   async function cached(requestId, requestHash) {
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(requestId)) fail('INVALID_QUERY', '搜索请求标识无效');
-    const id = hash(['search-v2-request', owner, requestId]);
+    const id = hash([RESPONSE_CACHE_SCOPE, owner, requestId]);
     const row = await getDocument(db, COLLECTION, id);
     if (row && new Date(row.expiresAt).getTime() > now) {
       if (row.requestHash !== requestHash) fail('REQUEST_CONFLICT', '请重新提交本次搜索');
@@ -47,7 +49,7 @@ function createContextRepository({ db, accessContext, secret, now }) {
     return null;
   }
   async function remember(requestId, requestHash, result) {
-    await db.collection(COLLECTION).doc(hash(['search-v2-request', owner, requestId])).set({ kind: 'search_response_v2', owner, requestHash, result, expiresAt: new Date(now + 1800000) });
+    await db.collection(COLLECTION).doc(hash([RESPONSE_CACHE_SCOPE, owner, requestId])).set({ kind: 'search_response_v2', owner, requestHash, result, expiresAt: new Date(now + 1800000) });
   }
   function pageToken(contextToken, planId, offset) {
     const body = Buffer.from(JSON.stringify({ context: hash(contextToken), planId, offset, expiresAt: now + 1800000 })).toString('base64url');

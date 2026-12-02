@@ -290,15 +290,6 @@
     </view>
   </view>
 
-  <view class="section-card secondary-card notes-card compact-notes-card">
-    <view class="panel-header compact-panel-header">
-      <view class="panel-title-wrap">
-        <text class="section-eyebrow">备注</text>
-      </view>
-    </view>
-    <textarea class="notes-input compact-notes-input" value="{{notes}}" disabled="{{showAddMilkPanel}}" placeholder="可选备注" bindinput="onNotesInput" />
-  </view>
-
   <view class="footer-bar">
     <button class="footer-btn cancel" bindtap="onCancel" disabled="{{isSaving}}">{{elderMode ? '返回' : '取消'}}</button>
     <button class="footer-btn confirm" bindtap="saveFeedingRecord" loading="{{isSaving || dateChanging}}" disabled="{{isSaving || loading || dateChanging}}">{{isSaving ? '保存中' : (dateChanging ? '加载中' : '保存')}}</button>

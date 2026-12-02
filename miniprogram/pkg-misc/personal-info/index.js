@@ -7,7 +7,7 @@ function roleText(role) {
 }
 
 function roleDescription(role) {
-  if (role === 'creator') return '可管理宝宝信息与邀请参与者';
+  if (role === 'creator') return '可管理宝宝信息与已有参与者';
   if (role === 'participant') return '已加入共享记录，可协助记录数据';
   return '当前未绑定宝宝记录';
 }

@@ -147,8 +147,7 @@
 }
 
 .focus-panel,
-.secondary-panel,
-.note-panel {
+.secondary-panel {
   background: rgba(255, 255, 255, 0.94);
   border-radius: 24rpx;
   padding: 22rpx 22rpx 8rpx;
@@ -163,16 +162,6 @@
 
 .secondary-panel {
   padding: 16rpx;
-  overflow: hidden;
-}
-
-.note-panel {
-  position: relative;
-  z-index: 1;
-  padding: 16rpx;
-  margin-bottom: 8rpx;
-  background: #FFFBEA;
-  box-shadow: none;
   overflow: hidden;
 }
 
@@ -257,20 +246,6 @@
   color: #8A4B00;
   font-weight: 700;
   box-shadow: 0 4rpx 10rpx rgba(95, 57, 0, 0.08);
-}
-
-.notes-input {
-  width: 100%;
-  min-height: 88rpx;
-  max-height: 160rpx;
-  padding: 14rpx 16rpx;
-  background: #FFF7E3;
-  border: 2rpx solid rgba(255, 184, 0, 0.14);
-  border-radius: 14rpx;
-  font-size: 26rpx;
-  line-height: 1.45;
-  color: #333333;
-  box-sizing: border-box;
 }
 
 
@@ -585,11 +560,6 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
-}
-
-.notes-input.compact {
-  min-height: 88rpx;
-  max-height: 160rpx;
 }
 
 .preview-strip {
@@ -999,7 +969,6 @@
 .elder-form .drawer-title,
 .elder-form .add-type-title { font-size: 38rpx; line-height: 1.5; }
 .elder-form .drawer-close { min-height: 88rpx; display: flex; align-items: center; padding: 12rpx 20rpx; box-sizing: border-box; }
-.elder-form .notes-input { height: 180rpx; min-height: 180rpx; font-size: 36rpx; line-height: 1.5; padding: 20rpx; }
 .elder-form .quantity-row { flex-wrap: wrap; gap: 12rpx; }
 .elder-form .field-label { width: 100%; max-width: none; }
 .elder-form .quantity-input { height: 96rpx; min-height: 96rpx; font-size: 40rpx; }

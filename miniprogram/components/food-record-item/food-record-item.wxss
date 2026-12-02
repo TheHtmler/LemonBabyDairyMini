@@ -56,11 +56,6 @@
   color: #8A7C60;
 }
 
-.food-record.is-meal .food-notes {
-  margin-top: 4rpx;
-  font-size: 22rpx;
-}
-
 .food-source-tag {
   flex-shrink: 0;
   padding: 4rpx 12rpx;
@@ -124,10 +119,4 @@
 
 .food-metrics .metric {
   color: #555555;
-}
-
-.food-notes {
-  margin-top: 6rpx;
-  font-size: 24rpx;
-  color: #888888;
 }

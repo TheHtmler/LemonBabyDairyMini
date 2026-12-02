@@ -244,8 +244,6 @@ Page({
     tempNickName: '',
     userRole: '', // 用户角色
     isDeveloper: false,
-    showInviteCode: false, // 是否显示邀请码（创建者可见）
-    inviteCode: '', // 邀请码
     menuGroups: MENU_GROUPS,
     visibleMenuGroups: [],
     defaultAvatarUrl: '/images/LemonLogo.png',
@@ -353,9 +351,7 @@ Page({
           babyInfo: {
             ...babyInfo,
             avatarUrl: this.data.latestAvatarUrl || babyInfo.avatarUrl || this.data.defaultAvatarUrl
-          },
-          showInviteCode: userRole === 'creator' && !!babyInfo.inviteCode,
-          inviteCode: babyInfo.inviteCode || ''
+          }
         });
       } else {
         // 没找到宝宝信息，回退到使用用户信息
@@ -836,7 +832,7 @@ Page({
   async handleParticipantUnbind() {
     const confirmed = await this.showConfirmModal({
       title: '确认解绑？',
-      content: '解绑后你将不再作为参与者查看或记录该宝宝数据。宝宝资料和历史记录会保留，创建者和其他参与者不受影响。如需重新加入，需要创建者的邀请码。',
+      content: '解绑后你将不再作为参与者查看或记录该宝宝数据。宝宝资料和历史记录会保留，创建者和其他参与者不受影响。',
       confirmText: '确认解绑',
       confirmColor: '#D93026',
       cancelText: '取消'
@@ -972,91 +968,6 @@ Page({
     // 否则会拿到注销前「已登录」的旧结果而错误跳回首页。
     app.initReady = null;
     feedback.resetFeedbackState();
-  },
-
-  // 复制邀请码
-  onCopyInviteCode() {
-    wx.setClipboardData({
-      data: this.data.inviteCode,
-      success: () => {
-        wx.showToast({
-          title: '邀请码已复制',
-          icon: 'success'
-        });
-      }
-    });
-  },
-
-  // 分享邀请码
-  onShareInviteCode() {
-    const InvitationModel = require('../../models/invitation');
-    const shareInfo = InvitationModel.getShareInfo(this.data.inviteCode, this.data.babyInfo.name);
-    
-    wx.showShareMenu({
-      withShareTicket: true,
-      menus: ['shareAppMessage', 'shareTimeline']
-    });
-    
-    // 设置分享内容
-    wx.onShareAppMessage(() => {
-      return shareInfo;
-    });
-    
-    wx.showToast({
-      title: '请点击右上角分享',
-      icon: 'none'
-    });
-  },
-
-  // 刷新邀请码
-  async onRefreshInviteCode() {
-    wx.showModal({
-      title: '刷新邀请码',
-      content: '刷新后原邀请码将失效，确定要刷新吗？',
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            wx.showLoading({
-              title: '刷新中...',
-              mask: true
-            });
-
-            const InvitationModel = require('../../models/invitation');
-            const openid = wx.getStorageSync('openid');
-            
-            const result = await InvitationModel.refreshInviteCode(this.data.babyInfo.babyUid, openid);
-            
-            wx.hideLoading();
-            
-            if (result.success) {
-              this.setData({
-                inviteCode: result.inviteCode
-              });
-              
-              // 更新全局数据
-              const app = getApp();
-              if (app.globalData.babyInfo) {
-                app.globalData.babyInfo.inviteCode = result.inviteCode;
-                app.globalData.babyInfo.inviteCodeExpiry = result.expiry;
-              }
-              
-              wx.showToast({
-                title: '邀请码已刷新',
-                icon: 'success'
-              });
-            } else {
-              throw new Error(result.message);
-            }
-          } catch (error) {
-            wx.hideLoading();
-            wx.showToast({
-              title: error.message || '刷新失败',
-              icon: 'none'
-            });
-          }
-        }
-      }
-    });
   },
 
   onShareAppMessage() {

@@ -113,18 +113,6 @@
     />
   </view>
 
-  <view class="note-panel">
-    <textarea
-      class="notes-input compact"
-      value="{{mealDraft.mealNote}}"
-      placeholder="备注（可选）"
-      maxlength="120"
-      fixed="{{false}}"
-      show-confirm-bar="{{false}}"
-      adjust-position="{{true}}"
-      bindinput="onMealNoteInput"
-    />
-  </view>
   <view class="page-footer-spacer"></view>
 
   <view class="footer-bar">

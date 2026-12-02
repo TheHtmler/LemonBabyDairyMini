@@ -1,4 +1,3 @@
-const ACCOUNT_LOGGED_OUT_KEY = 'account_logged_out';
 const AVATAR_SECURITY_RISK_MESSAGE = '头像含有违规内容，请更换后再试';
 const AVATAR_SECURITY_CHECK_FAILED_MESSAGE = '头像安全检测失败，请稍后重试';
 
@@ -13,9 +12,7 @@ Page({
       condition: 'MMA', // 默认甲基丙二酸血症
       notes: '',
       avatarUrl: '', // 添加头像URL字段
-      babyUid: '', // 宝宝唯一标识
-      inviteCode: '', // 邀请码
-      inviteCodeExpiry: null // 邀请码过期时间
+      babyUid: '' // 宝宝唯一标识
     },
     genders: ['男孩', '女孩'],
     genderIndex: 0,
@@ -27,10 +24,8 @@ Page({
     firstLogin: false,
     isOwner: true,        // 标记当前用户是否为信息所有者
     ownerNickname: '',    // 宝宝信息所有者的昵称
-    fromInvite: false,    // 标记是否从邀请页面进入
     userRole: '',          // 用户角色：creator 或 participant
     defaultAvatarUrl: '/images/LemonLogo.png', // 默认头像路径
-    showInviteCode: false, // 是否显示邀请码信息
     showAvatarCropper: false,
     avatarCropSrc: '',
     uploadingAvatar: false,
@@ -42,7 +37,7 @@ Page({
     presetImportSource: ''
   },
 
-  onLoad(options) {
+  onLoad(options = {}) {
     // 获取app实例并保存为实例变量
     this.app = getApp();
     
@@ -52,7 +47,6 @@ Page({
     if (this._createMode) {
       this.setData({
         createMode: true,
-        showInviteCode: false,
         isFormValid: false,
         babyInfo: this.createEmptyBabyInfo()
       });
@@ -60,7 +54,7 @@ Page({
     }
     
     // 处理用户角色
-    this.handleUserRole(options);
+    this.handleUserRole();
     
     // 执行初始化流程
     this.initialize();
@@ -90,8 +84,6 @@ Page({
       avatarUrl: '',
       avatarFileId: '',
       babyUid: '',
-      inviteCode: '',
-      inviteCodeExpiry: null,
       nutritionSettings: null
     };
   },
@@ -106,29 +98,18 @@ Page({
   
   // 处理重定向URL
   handleRedirect(options) {
-    if (options.redirect) {
-      this.setData({
-        redirectUrl: decodeURIComponent(options.redirect),
-        firstLogin: options.firstLogin === 'true'
-      });
-    }
+    this.setData({
+      redirectUrl: options.redirect ? decodeURIComponent(options.redirect) : '',
+      firstLogin: options.firstLogin === 'true'
+    });
     // 从库管理页的「有更新」横幅跳入时，预选同步来源宝宝
     this.setData({ presetImportSource: (options && options.importFrom) || '' });
   },
   
   // 处理用户角色
-  handleUserRole(options) {
-    let role = '';
-    
-    if (options && options.role) {
-      role = options.role;
-      // 保存角色信息
-      this.setUserRole(role);
-    } else {
-      // 尝试获取已存在的角色
-      role = this.getUserRole();
-    }
-    
+  handleUserRole() {
+    const role = this.getUserRole();
+
     // 如果有角色，设置到data中
     if (role) {
       this.setData({
@@ -146,14 +127,6 @@ Page({
   // 获取用户角色的辅助方法
   getUserRole() {
     return this.app.globalData.userRole || wx.getStorageSync('user_role');
-  },
-  
-  // 设置用户角色的辅助方法
-  setUserRole(role) {
-    this.app.globalData.userRole = role;
-    wx.removeStorageSync(ACCOUNT_LOGGED_OUT_KEY);
-    wx.setStorageSync('user_role', role);
-    wx.setStorageSync('has_selected_role', true);
   },
   
   // 执行初始化流程
@@ -269,7 +242,6 @@ Page({
         
         // 处理索引和配置
         const indexes = this.processInfoIndexes(babyInfo);
-        const inviteConfig = await this.processInviteCodeConfig(babyInfo);
         this.setData({
           babyInfo: {
             name: babyInfo.name || '',
@@ -281,13 +253,10 @@ Page({
             notes: babyInfo.notes || '',
             avatarUrl: babyInfo.avatarUrl || this.data.defaultAvatarUrl,
             avatarFileId: babyInfo.avatarFileId || '',
-            babyUid: babyInfo.babyUid || '',
-            inviteCode: inviteConfig.inviteCode,
-            inviteCodeExpiry: inviteConfig.inviteCodeExpiry
+            babyUid: babyInfo.babyUid || ''
           },
           genderIndex: indexes.genderIndex,
           conditionIndex: indexes.conditionIndex,
-          showInviteCode: inviteConfig.showInviteCode,
           isFormValid: this.checkFormValid({
             name: babyInfo.name,
             weight: babyInfo.weight,
@@ -323,24 +292,6 @@ Page({
     };
   },
   
-  // 处理邀请码配置
-  async processInviteCodeConfig(babyInfo) {
-    // 如果是创建者且有宝宝信息，显示邀请码
-    if (this.data.userRole === 'creator' && babyInfo.babyUid) {
-      return {
-        showInviteCode: true,
-        inviteCode: babyInfo.inviteCode || '',
-        inviteCodeExpiry: babyInfo.inviteCodeExpiry
-      };
-    }
-    
-    return {
-      showInviteCode: false,
-      inviteCode: '',
-      inviteCodeExpiry: null
-    };
-  },
-
   // 表单输入处理
   onInput(e) {
     const { field } = e.currentTarget.dataset;
@@ -567,18 +518,6 @@ Page({
         env: cloudEnvId
       });
 
-      // 如果是创建者，生成邀请码（新记录）或保持现有邀请码（更新记录）
-      let inviteCode = this.data.babyInfo.inviteCode;
-      let inviteCodeExpiry = this.data.babyInfo.inviteCodeExpiry;
-      
-      if (this.data.userRole === 'creator' && !inviteCode) {
-        // 导入邀请码模型
-        const InvitationModel = require('../../models/invitation');
-        inviteCode = InvitationModel.generateInviteCode();
-        inviteCodeExpiry = InvitationModel.getInviteCodeExpiry();
-        console.log('为新宝宝生成邀请码:', inviteCode);
-      }
-
       // 使用现有的宝宝UID；本地丢失时先从云端创建者关系恢复，最后才生成新的。
       const babyUid = this.isCreateMode()
         ? this.resolveCreateBabyUid()
@@ -621,12 +560,7 @@ Page({
         avatarFileId: avatarFileId,
         babyUid: babyUid, // 添加宝宝唯一ID
         nutritionSettings: nutritionSettings, // 添加默认配奶设置
-        nutritionSettingsConfirmed: this.data.userRole !== 'creator', // 只有创建者需要确认设置
-        // 如果是创建者，添加邀请码
-        ...(this.data.userRole === 'creator' && {
-          inviteCode: inviteCode,
-          inviteCodeExpiry: inviteCodeExpiry
-        })
+        nutritionSettingsConfirmed: this.data.userRole !== 'creator' // 只有创建者需要确认设置
       };
 
       // 查询是否已有宝宝信息记录
@@ -1163,85 +1097,5 @@ Page({
       this.setData({ uploadingAvatar: false });
       if (options.closeAfter) this.hideAvatarCropper();
     }
-  },
-
-  // 复制邀请码
-  onCopyInviteCode(e) {
-    const inviteCode = e.currentTarget.dataset.text;
-    wx.setClipboardData({
-      data: inviteCode,
-      success: () => {
-        wx.showToast({
-          title: '邀请码已复制',
-          icon: 'success'
-        });
-      }
-    });
-  },
-
-  // 分享邀请码
-  onShareInviteCode() {
-    const InvitationModel = require('../../models/invitation');
-    const shareInfo = InvitationModel.getShareInfo(this.data.babyInfo.inviteCode, this.data.babyInfo.name);
-    
-    wx.showShareMenu({
-      withShareTicket: true,
-      menus: ['shareAppMessage', 'shareTimeline']
-    });
-    
-    // 设置分享内容
-    wx.onShareAppMessage(() => {
-      return shareInfo;
-    });
-    
-    wx.showToast({
-      title: '请点击右上角分享',
-      icon: 'none'
-    });
-  },
-
-  // 刷新邀请码
-  async onRefreshInviteCode() {
-    wx.showModal({
-      title: '刷新邀请码',
-      content: '刷新后原邀请码将失效，确定要刷新吗？',
-      success: async (res) => {
-        if (res.confirm) {
-          try {
-            wx.showLoading({
-              title: '刷新中...',
-              mask: true
-            });
-
-            const InvitationModel = require('../../models/invitation');
-            const openid = this.app.globalData.openid || wx.getStorageSync('openid');
-            
-            const result = await InvitationModel.refreshInviteCode(this.data.babyInfo.babyUid, openid);
-            
-            wx.hideLoading();
-            
-            if (result.success) {
-              this.setData({
-                'babyInfo.inviteCode': result.inviteCode,
-                'babyInfo.inviteCodeExpiry': result.expiry
-              });
-              
-              wx.showToast({
-                title: '邀请码已刷新',
-                icon: 'success'
-              });
-            } else {
-              throw new Error(result.message);
-            }
-          } catch (error) {
-            wx.hideLoading();
-            wx.showToast({
-              title: error.message || '刷新失败',
-              icon: 'none'
-            });
-          }
-        }
-      }
-    });
   }
-}); 
+});

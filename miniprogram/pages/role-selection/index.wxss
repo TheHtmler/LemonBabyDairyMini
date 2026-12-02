@@ -163,14 +163,6 @@
   text-shadow: 0 2rpx 2rpx rgba(0, 0, 0, 0.1);
 }
 
-/* 指引文字 */
-.guide-text {
-  font-size: 36rpx;
-  color: #333;
-  margin-bottom: 50rpx;
-  text-align: center;
-}
-
 /* 角色卡片容器 */
 .role-cards {
   display: flex;
@@ -184,6 +176,8 @@
 /* 角色卡片通用样式 */
 .role-card {
   display: flex;
+  width: 100%;
+  line-height: normal;
   flex-direction: column;
   align-items: center;
   padding: 40rpx 30rpx;
@@ -201,12 +195,6 @@
 .creator {
   background-color: #FFE082;
   border: 2rpx solid #FFB800;
-}
-
-/* 参与者角色卡片 */
-.participant {
-  background-color: #FFECB3;
-  border: 2rpx solid #FFC107;
 }
 
 /* 角色图标 */
@@ -230,11 +218,3 @@
   color: #666;
   text-align: center;
 }
-
-/* 底部文字 */
-.footer-text {
-  font-size: 24rpx;
-  color: #999;
-  margin-top: 30rpx;
-  text-align: center;
-} 

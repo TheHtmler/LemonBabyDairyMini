@@ -1,8 +1,6 @@
 {
-  "navigationBarTitleText": "邀请成员",
+  "navigationBarTitleText": "宝宝档案",
   "navigationBarBackgroundColor": "#FFD700",
   "navigationBarTextStyle": "black",
-  "backgroundColor": "#FFF8DC",
-  "enablePullDownRefresh": true,
-  "onReachBottomDistance": 50
-} 
+  "backgroundColor": "#FFF8DC"
+}

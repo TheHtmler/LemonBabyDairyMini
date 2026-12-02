@@ -87,7 +87,6 @@ page {
 .elder-meal-food { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; font-size: 20px; line-height: 1.5; }
 .elder-meal-name { flex: 1; min-width: 0; margin-right: 12px; word-break: break-all; }
 .elder-meal-amount { max-width: 100%; text-align: right; word-break: break-all; color: #70432e; }
-.elder-meal-item-note { display: block; margin-top: 5px; font-size: 16px; line-height: 1.5; color: #6b614f; word-break: break-all; white-space: pre-wrap; }
 .elder-record-notes { display: block; margin-top: 12px; padding-top: 12px; border-top: 1px solid #eee7da; font-size: 17px; color: #6b614f; word-break: break-all; white-space: pre-wrap; }
 .elder-records-end { display: block; padding: 10px 0 12px; text-align: center; color: #6b614f; font-size: 16px; }
 .elder-record-actions { display: flex; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #eee7da; }

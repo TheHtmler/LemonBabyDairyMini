@@ -271,10 +271,6 @@
                   <view class="meal-group-digest-premium" wx:if="{{item.summary.showPremiumProtein}}">
                     <text class="meal-group-digest-premium-text">含优质蛋白 {{item.summary.premiumProteinText}}g · {{item.summary.premiumRatio}}%</text>
                   </view>
-                  <view class="meal-group-note" wx:if="{{item.mealNote}}">
-                    <text class="meal-group-note-label">备注</text>
-                    <text class="meal-group-note-text">{{item.mealNote}}</text>
-                  </view>
                 </view>
               </view>
               <view class="meal-group-items {{item.expanded ? 'is-open' : ''}}">
@@ -761,10 +757,6 @@
             <view class="picker-value">{{newFoodIntake.recordTime || '选择时间'}}</view>
           </picker>
         </view>
-        <view class="input-group">
-          <text class="label">备注</text>
-          <textarea value="{{newFoodIntake.notes}}" bindinput="onFoodNotesInput" placeholder="可选，记录特殊说明" class="notes-textarea" />
-        </view>
         <view class="nutrition-preview" wx:if="{{newFoodIntake.nutritionPreview}}">
           <view class="nutrition-item">
             <text>{{newFoodIntake.nutritionPreview.calories}} kcal</text>
@@ -812,7 +804,6 @@
     bind:confirmselect="confirmFoodExperimentSelection"
     bind:backtoselect="backToFoodExperimentSelection"
     bind:quantityinput="onFoodExperimentQuantityInput"
-    bind:notesinput="onFoodExperimentNotesInput"
     bind:timechange="onFoodExperimentRecordTimeChange"
     bind:formcancel="handleFoodExperimentFormCancel"
     bind:formsave="saveFoodIntakeExperiment"

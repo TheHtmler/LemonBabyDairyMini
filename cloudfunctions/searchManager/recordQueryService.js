@@ -70,12 +70,12 @@ function groupMealEvents(matched, events = matched) {
   return [...groups].map(([key, rows]) => {
     rows.sort((left, right) => (Number(left.raw.sortOrder) || 0) - (Number(right.raw.sortOrder) || 0) || left.id.localeCompare(right.id));
     const first = rows[0]; const raw = first.raw;
-    const ingredients = rows.map(item => item.name + (item.raw.quantity !== undefined && item.raw.quantity !== null && item.raw.quantity !== '' ? ' ' + item.raw.quantity + ' ' + (item.raw.unit || 'g') : '') + (item.raw.notes ? ' · ' + item.raw.notes : ''));
+    const ingredients = rows.map(item => item.name + (item.raw.quantity !== undefined && item.raw.quantity !== null && item.raw.quantity !== '' ? ' ' + item.raw.quantity + ' ' + (item.raw.unit || 'g') : ''));
     return { id: 'meal:' + hash(key), source: 'history', sourceId: first.sourceId, type: 'meal',
       name: raw.mealLabel || ({ breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' })[raw.mealType] || '饮食记录',
       date: first.date, time: timeOf(raw.mealTime || raw.time || raw.recordedAt || first.time), foodCount: rows.length,
       mealSummary: rows.slice(0, 3).map(item => item.name).join('、') + (rows.length > 3 ? '等' + rows.length + '项' : ''),
-      mealNote: [...new Set(rows.map(item => item.raw.mealNote).filter(Boolean))].join('；'), ingredients,
+      ingredients,
       locator: first.locator };
   }).sort((left, right) => (right.date + right.time).localeCompare(left.date + left.time) || left.id.localeCompare(right.id));
 }

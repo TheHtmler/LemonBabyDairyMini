@@ -314,6 +314,7 @@ App({
       if (activeBinding) {
         const detectedRole = activeBinding.role;
         this.globalData.userRole = detectedRole;
+        this.globalData.isLoggedIn = true;
         wx.setStorageSync('user_role', detectedRole);
         wx.setStorageSync('has_selected_role', true);
         if (detectedRole === 'creator' && activeBinding.phone) {
@@ -444,8 +445,9 @@ App({
 
     const avatarUrl = await this.resolveBabyAvatarUrl(babyInfo, options);
     const caregiverInfo = await this.resolveBabyCaregiverInfo(babyInfo.babyUid);
+    const { inviteCode, inviteCodeExpiry, ...profile } = babyInfo;
     const normalizedBabyInfo = {
-      ...babyInfo,
+      ...profile,
       avatarUrl: avatarUrl || this.getDefaultBabyAvatarUrl(),
       ...caregiverInfo
     };
