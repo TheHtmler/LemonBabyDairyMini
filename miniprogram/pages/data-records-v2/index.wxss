@@ -1620,6 +1620,292 @@
   background-color: #FFF9E6;
 }
 
+.feeding-copy-overlay {
+  align-items: flex-end;
+  box-sizing: border-box;
+  padding-top: 24rpx;
+  background: rgba(20, 24, 30, 0.35);
+  z-index: 1200;
+}
+
+.feeding-copy-sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  /* 六周使用同一高度，矮屏仅滚动中间的月历。 */
+  height: 570px;
+  height: calc(570px + env(safe-area-inset-bottom));
+  max-height: 94%;
+  padding: 0;
+  border-radius: 28rpx 28rpx 0 0;
+  background: #FFF;
+  overflow: hidden;
+}
+
+.feeding-copy-header,
+.feeding-copy-footer {
+  flex-shrink: 0;
+}
+
+.feeding-copy-header {
+  padding: 6px 16px 0;
+}
+
+.feeding-copy-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.feeding-copy-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #333;
+}
+
+.feeding-copy-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  font-size: 24px;
+  line-height: 1;
+  color: #666;
+}
+
+.feeding-copy-tabs {
+  display: flex;
+  border-bottom: 1px solid #EEEAE2;
+}
+
+.feeding-copy-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: center;
+  color: #666;
+}
+
+.feeding-copy-tab.active {
+  color: #333;
+  font-weight: 700;
+}
+
+.feeding-copy-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 28px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: #FFB800;
+  border-radius: 2px;
+}
+
+.feeding-copy-context {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12rpx;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #666;
+}
+
+.feeding-copy-context-date {
+  color: #333;
+  font-weight: 700;
+}
+
+.feeding-copy-note {
+  font-size: 12px;
+  color: #777;
+}
+
+.feeding-copy-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.feeding-copy-scroll {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.feeding-copy-content {
+  padding: 0 16px 8px;
+}
+
+.feeding-copy-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.feeding-copy-month-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #333;
+}
+
+.feeding-copy-month-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 7px solid transparent;
+  border-radius: 15px;
+  background: #F5F4F1;
+  background-clip: padding-box;
+  font-size: 23px;
+  line-height: 1;
+  color: #333;
+}
+
+.feeding-copy-month-arrow.disabled {
+  color: #B0ADA7;
+  background-color: #FAF9F7;
+}
+
+.feeding-copy-weekdays,
+.feeding-copy-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+
+.feeding-copy-weekdays {
+  height: 24px;
+  align-items: center;
+  border-bottom: 1px solid #EEEAE2;
+  color: #777;
+  font-size: 12px;
+}
+
+.feeding-copy-grid {
+  grid-template-rows: repeat(6, 46px);
+}
+
+.feeding-copy-day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 0;
+  padding-top: 5px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+  color: #302C24;
+}
+
+.feeding-copy-day-date {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 21px;
+}
+
+.feeding-copy-day-status {
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.feeding-copy-day.disabled {
+  color: #99958D;
+}
+
+.feeding-copy-day.disabled .feeding-copy-day-date {
+  font-weight: 400;
+}
+
+.feeding-copy-day.disabled.with-status {
+  background-color: #F5F4F1;
+}
+
+.feeding-copy-day.disabled .feeding-copy-day-status {
+  color: #807C75;
+}
+
+.feeding-copy-day.outside {
+  visibility: hidden;
+}
+
+.feeding-copy-day.selected {
+  background-color: #FFF2C2;
+  box-shadow: inset 0 0 0 1px #E2AD1A;
+  color: #332A14;
+}
+
+.feeding-copy-check {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 14px;
+}
+
+@media (max-width: 360px) {
+  .feeding-copy-content {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+}
+
+.feeding-copy-footer {
+  padding: 8px 16px 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  border-top: 1rpx solid #EEEAE2;
+  background: #FFF;
+}
+
+.feeding-copy-footnote {
+  display: block;
+  height: 20px;
+  color: #777;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.feeding-copy-footer .day-mark-save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  line-height: 1.35;
+  background: #FFBF19;
+  color: #332A14;
+}
+
+.feeding-copy-saving {
+  opacity: 0.72;
+}
+
 .empty-data {
   display: flex;
   flex-direction: column;

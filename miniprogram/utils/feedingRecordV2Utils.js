@@ -189,6 +189,11 @@ function buildNutritionSummary(components = []) {
   return roundSummary(summary);
 }
 
+function hasFeedingComponents(record) {
+  return (Array.isArray(record?.formulaComponents) && record.formulaComponents.length > 0)
+    || (Array.isArray(record?.preparedComponents) && record.preparedComponents.length > 0);
+}
+
 function normalizeFeedingRecordV2(record = {}, options = {}) {
   const includeArchived = options.includeArchived === true;
   const status = record.status || 'active';
@@ -389,6 +394,7 @@ module.exports = {
   buildBreastMilkComponent,
   buildFormulaPowderComponent,
   buildNutritionSummary,
+  hasFeedingComponents,
   normalizeFeedingRecordV2,
   estimatePreparedFinalVolume,
   scaleFormulaComponents,

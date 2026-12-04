@@ -1,4 +1,5 @@
 const {
+  hasFeedingComponents,
   normalizeFeedingRecordV2
 } = require('../utils/feedingRecordV2Utils');
 const {
@@ -10,6 +11,7 @@ const {
 const { recordHardDelete } = require('./auditLog');
 const DailySummaryV2Model = require('./dailySummaryV2');
 const { buildGrowthCurvePointsForRecord } = require('../utils/growthCurvePointUtils');
+const { readAllQuery } = require('../utils/readAllQuery');
 
 const db = wx.cloud.database();
 const feedingRecordV2Collection = db.collection('feeding_records_v2');
@@ -109,13 +111,32 @@ async function queryActiveV2Records(babyUid, date, options = {}) {
     })
     .orderBy('startTime', 'desc');
   const res = options.allRecords
-    ? await require('../utils/readAllQuery').readAllQuery(query)
+    ? await readAllQuery(query)
     : await query.get();
 
   return (res.data || [])
     .filter((record) => record.recordType !== 'daily_basic_info')
     .map((record) => normalizeFeedingRecordV2(record))
     .filter(Boolean);
+}
+
+function buildFeedingCopyDateQuery(babyUid, date) {
+  return feedingRecordV2Collection
+    .where({ babyUid, date })
+    .orderBy('date', 'desc')
+    .orderBy('_id', 'desc')
+    .field({
+      _id: true,
+      date: true,
+      status: true,
+      recordType: true,
+      formulaComponents: true,
+      preparedComponents: true
+    });
+}
+
+function isActiveMilkRecord(record) {
+  return record.status === 'active' && record.recordType !== 'daily_basic_info';
 }
 
 function normalizeGrowthRecordSnapshot(record = {}, source = 'v2_growth_record') {
@@ -476,7 +497,7 @@ async function getFeedingRecordById(recordId) {
 }
 
 class FeedingRecordV2Model {
-  async addRecord(data = {}) {
+  async addRecord(data = {}, { deferSummary = false } = {}) {
     const timestamp = serverDate();
     const operatorOpenid = resolveOperatorOpenid(data);
     const res = await feedingRecordV2Collection.add({
@@ -491,8 +512,45 @@ class FeedingRecordV2Model {
         })
       }
     });
-    await markSummaryDirtySafe(data.babyUid, data.date);
+    if (!deferSummary) await markSummaryDirtySafe(data.babyUid, data.date);
     return res;
+  }
+
+  async addRecordsForEmptyDate(babyUid, date, records) {
+    if (!records.length) return 'failed';
+    if ((await this.getRecordsByDate(babyUid, date)).length) return 'occupied';
+
+    const batchId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const writtenIds = [];
+    try {
+      for (const record of records) {
+        const result = await this.addRecord({ ...record, babyUid, date, futurePrerecordBatchId: batchId }, {
+          deferSummary: true
+        });
+        writtenIds.push(result._id);
+      }
+    } catch (error) {
+      console.error('预录当日喂奶记录失败：', error);
+    }
+    try {
+      // 回读可以识别超时后实际写入的条目，也能发现家人在预录期间手动新增的记录。
+      const current = await this.getRecordsByDate(babyUid, date, { allRecords: true });
+      const ownIds = new Set(current
+        .filter((record) => record.futurePrerecordBatchId === batchId)
+        .map((record) => record._id || record.id));
+      if (writtenIds.some((id) => !ownIds.has(id))) return 'unconfirmed';
+      const otherRecords = current.filter((record) => record.futurePrerecordBatchId !== batchId);
+      if (!otherRecords.length && ownIds.size === records.length) return 'saved';
+      // 保留家人的记录，只撤销能确认属于本次预录的条目。
+      for (const id of ownIds) await this.deleteRecord(id, { babyUid });
+      if (!otherRecords.length) return 'failed';
+      return otherRecords.every((record) => record.futurePrerecordBatchId) ? 'conflict' : 'occupied';
+    } catch (error) {
+      console.error('未能确认当日预录结果：', error);
+      return 'unconfirmed';
+    } finally {
+      await markSummaryDirtySafe(babyUid, date);
+    }
   }
 
   async updateRecord(recordId, data = {}) {
@@ -655,6 +713,24 @@ class FeedingRecordV2Model {
 
   async getRecordsByDate(babyUid, date, options = {}) {
     return queryActiveV2Records(babyUid, date, options);
+  }
+
+  async getRecordsForCopyCalendar(babyUid, startDate, endDate) {
+    const query = buildFeedingCopyDateQuery(babyUid, db.command.gte(startDate).and(db.command.lte(endDate)));
+    const { data } = await readAllQuery(query);
+    return data.filter(isActiveMilkRecord);
+  }
+
+  async findLatestCopyableFeedingDate(babyUid, endDate, excludedDate) {
+    const query = buildFeedingCopyDateQuery(babyUid, db.command.lte(endDate));
+    const pageSize = 20;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data = [] } = await query.skip(offset).limit(pageSize).get();
+      const latest = data.find((record) => typeof record.date === 'string' && record.date !== excludedDate
+        && isActiveMilkRecord(record) && hasFeedingComponents(record));
+      if (latest) return latest.date;
+      if (data.length < pageSize) return '';
+    }
   }
 
   async getRecentRecord(babyUid, date) {

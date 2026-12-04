@@ -49,6 +49,7 @@ const {
 } = require('../../utils/recordTabsPreference');
 const { findOrCreateDailyRecord } = require('../../utils/feedingRecordStore');
 const FeedingRecordV2Model = require('../../models/feedingRecordV2');
+const { buildNutritionSummary, hasFeedingComponents } = require('../../utils/feedingRecordV2Utils');
 const { createDailyRecordFromV2 } = require('../../utils/dataRecordsV2Adapter');
 const { calculator: feedingCalculator } = require('../../utils/feedingUtils');
 // 通用工具
@@ -1346,6 +1347,7 @@ function cloneV2FeedingForDate(feeding = {}, selectedDate, babyUid) {
     updatedAt,
     deletedAt,
     notes,
+    futurePrerecordBatchId,
     ...rest
   } = feeding;
 
@@ -1358,6 +1360,117 @@ function cloneV2FeedingForDate(feeding = {}, selectedDate, babyUid) {
     startDateTime: buildDateTimeFromDateKey(selectedDate, startTime),
     endDateTime: null
   };
+}
+
+function getCopyableV2Feedings(records = []) {
+  const seen = new Set();
+  return records.filter((record) => {
+    if (!hasFeedingComponents(record)) return false;
+    const key = record._id || record.id || `${record.startTime || ''}:${JSON.stringify(record.formulaComponents || [])}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function getPreparedFeedingComponents(feeding) {
+  return Array.isArray(feeding?.preparedComponents) ? feeding.preparedComponents : [];
+}
+
+function buildFeedingPrerecord(feeding, date) {
+  const startTime = feeding.startTime || formatTimeFromDate(feeding.startDateTime) || '00:00';
+  // 原日有剩奶时沿用冲配量，目标日可按实际摄入填写余量。
+  const preparedComponents = getPreparedFeedingComponents(feeding);
+  const formulaComponents = preparedComponents.length ? preparedComponents : feeding.formulaComponents;
+  return {
+    startTime,
+    endTime: '',
+    startDateTime: buildDateTimeFromDateKey(date, startTime),
+    endDateTime: null,
+    formulaComponents,
+    nutritionSummary: buildNutritionSummary(formulaComponents)
+  };
+}
+
+function buildFeedingCopyMonth(monthKey, firstMonth, lastMonth, describeDay) {
+  const [year, month] = monthKey.split('-').map(Number);
+  const firstWeekday = new Date(year, month - 1, 1).getDay();
+  const dayCount = getDaysInMonth(year, month);
+  // 两个页签始终保留六周，月外的空格只参与排版。
+  const days = Array.from({ length: 42 }, (_, slot) => {
+    const day = slot - firstWeekday + 1;
+    if (day < 1 || day > dayCount) return { key: `blank-${slot}` };
+    const date = `${monthKey}-${String(day).padStart(2, '0')}`;
+    return { key: date, date, day, ...describeDay(date) };
+  });
+  return {
+    month: monthKey,
+    label: `${year}年${month}月`,
+    canGoBack: !firstMonth || monthKey > firstMonth,
+    canGoForward: monthKey < lastMonth,
+    days
+  };
+}
+
+function buildFeedingSourceCalendar(month, today, targetDate, recordedDates) {
+  return buildFeedingCopyMonth(month, null, today.slice(0, 7), (date) => {
+    if (date === targetDate) return { disabled: true, status: '当前日期' };
+    if (date > today || !recordedDates) return { disabled: true };
+    const available = recordedDates.has(date);
+    return { disabled: !available, status: available ? '' : '无记录' };
+  });
+}
+
+async function readFeedingCopySourceMonth(babyUid, month, today, targetDate) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const monthEnd = `${month}-${getDaysInMonth(year, monthNumber)}`;
+  const records = await FeedingRecordV2Model.getRecordsForCopyCalendar(
+    babyUid, `${month}-01`, today < monthEnd ? today : monthEnd
+  );
+  const dates = new Set(records.filter(hasFeedingComponents).map((record) => record.date));
+  dates.delete(targetDate);
+  return dates;
+}
+
+function buildFeedingImportFutureDays(today, sourceDate, previousDays = []) {
+  const previousByDate = new Map(previousDays.map((day) => [day.date, day]));
+  return Array.from({ length: FUTURE_PRERECORD_DAYS }, (_, index) => {
+    const date = addDaysToDateKey(today, index + 1);
+    const previous = previousByDate.get(date);
+    const occupied = previous?.occupied ?? false;
+    return {
+      date,
+      label: `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`,
+      occupied,
+      disabled: occupied || date === sourceDate,
+      selected: previous?.selected ?? false
+    };
+  });
+}
+
+function buildFeedingFutureCalendar(month, futureDays, sourceDate, availabilityKnown) {
+  const firstMonth = futureDays[0].date.slice(0, 7);
+  const lastMonth = futureDays[futureDays.length - 1].date.slice(0, 7);
+  const visibleMonth = month >= firstMonth && month <= lastMonth ? month : firstMonth;
+  const byDate = new Map(futureDays.map((day) => [day.date, day]));
+  return buildFeedingCopyMonth(visibleMonth, firstMonth, lastMonth, (date) => {
+    if (date === sourceDate) return { disabled: true, status: '来源日期' };
+    const day = byDate.get(date);
+    if (!day || !availabilityKnown) return { disabled: true };
+    return { disabled: day.disabled, status: day.occupied ? '已有记录' : '', selected: day.selected };
+  });
+}
+
+function hasSameDateRange(first, second) {
+  return first.length === second.length
+    && first[0]?.date === second[0]?.date
+    && first[first.length - 1]?.date === second[second.length - 1]?.date;
+}
+
+async function waitForFeedingImportWrites(writes) {
+  const results = await Promise.allSettled(writes);
+  const failure = results.find(({ status }) => status === 'rejected');
+  if (failure) throw failure.reason;
 }
 
 function cloneIntakeForDate(intake = {}, openid = '') {
@@ -1573,6 +1686,7 @@ function createDataRecordsPageConfig(options = {}) {
     calendarMonth: new Date().getMonth() + 1,
     calendarDays: [],
     copyCalendarContext: null,
+    feedingImport: null,
     dayMarkPresets: DAY_MARK_PRESETS,
     dayMarkColors: DAY_MARK_COLORS,
     dayMarks: [],
@@ -3168,7 +3282,7 @@ function createDataRecordsPageConfig(options = {}) {
     return mergeFeedingRecords(safeRecords, this.data.nutritionSettings || {});
   },
 
-  openCopyCalendar(type) {
+  openCopyCalendar(type, feedingImport = null) {
     const configMap = {
       feeding: {
         hasSource: () => true,
@@ -3200,11 +3314,14 @@ function createDataRecordsPageConfig(options = {}) {
       return;
     }
 
-    const selectedDate = this.data.selectedDate || this.formatDate(new Date());
-    const [year, month] = selectedDate.split('-').map(Number);
-    this.initCalendar(year, month);
+    if (!feedingImport) {
+      const selectedDate = this.data.selectedDate || this.formatDate(new Date());
+      const [year, month] = selectedDate.split('-').map(Number);
+      this.initCalendar(year, month);
+    }
     this.setData({
       showCalendarPicker: true,
+      feedingImport,
       copyCalendarContext: {
         type,
         label: config.label
@@ -3213,7 +3330,259 @@ function createDataRecordsPageConfig(options = {}) {
   },
 
   onCopyFeedingToDate() {
-    this.openCopyCalendar('feeding');
+    if (this.data.feedingImport?.saving) return;
+    const babyUid = getBabyUid();
+    if (!babyUid) {
+      wx.showToast({ title: '未找到宝宝信息', icon: 'none' });
+      return;
+    }
+    const today = this.formatDate(new Date());
+    const date = this.data.selectedDate || today;
+    const displayDate = this.formatDisplayDate(date).split(' ')[0];
+    const sourceMonth = (date > today ? today : date).slice(0, 7);
+    this._feedingImportSession = { babyUid };
+    this.openCopyCalendar('feeding', {
+      mode: 'past',
+      date,
+      dateLabel: date.slice(0, 4) === today.slice(0, 4) ? displayDate.replace(/^\d+年/, '') : displayDate,
+      pastDate: '',
+      sourceCalendar: buildFeedingSourceCalendar(sourceMonth, today, date),
+      sourceLoading: true,
+      sourceLoadError: false,
+      futureDays: [],
+      futureCalendar: null,
+      selectedCount: 0,
+      loading: false,
+      loadError: false,
+      saving: false
+    });
+    return this.loadFeedingImportSourceDates({ findRecentIfEmpty: true });
+  },
+
+  switchFeedingImportMode(e) {
+    const state = this.data.feedingImport;
+    const mode = e.currentTarget.dataset.mode;
+    if (!state || state.saving || !['past', 'future'].includes(mode) || mode === state.mode) return;
+    if (mode === 'future') return this.loadFeedingImportFutureDays(true);
+    this.setData({ 'feedingImport.mode': 'past' });
+  },
+
+  async loadFeedingImportSourceDates({ month, findRecentIfEmpty = false } = {}) {
+    const session = this._feedingImportSession;
+    const state = this.data.feedingImport;
+    if (!session || !state || state.mode !== 'past') return;
+
+    const today = this.formatDate(new Date());
+    let sourceMonth = month || state.sourceCalendar.month;
+    // 翻月、关闭后重开时，只接受当前月份的查询结果。
+    const request = { month: sourceMonth, findRecentIfEmpty };
+    session.sourceDatesRequest = request;
+    this.setData({
+      'feedingImport.sourceCalendar': buildFeedingSourceCalendar(sourceMonth, today, state.date),
+      'feedingImport.sourceLoading': true,
+      'feedingImport.sourceLoadError': false
+    });
+    const isCurrent = () => this._feedingImportSession === session && session.sourceDatesRequest === request;
+    try {
+      let dates = await readFeedingCopySourceMonth(session.babyUid, sourceMonth, today, state.date);
+      if (!isCurrent()) return;
+      if (!dates.size && findRecentIfEmpty) {
+        const recentDate = await FeedingRecordV2Model.findLatestCopyableFeedingDate(session.babyUid, today, state.date);
+        if (!isCurrent()) return;
+        if (recentDate) {
+          sourceMonth = recentDate.slice(0, 7);
+          dates = await readFeedingCopySourceMonth(session.babyUid, sourceMonth, today, state.date);
+          if (!isCurrent()) return;
+        }
+      }
+      const pastDate = this.data.feedingImport.pastDate;
+      this.setData({
+        'feedingImport.sourceCalendar': buildFeedingSourceCalendar(sourceMonth, today, state.date, dates),
+        'feedingImport.sourceLoading': false,
+        'feedingImport.pastDate': dates.has(pastDate) ? pastDate : ''
+      });
+    } catch (error) {
+      console.error('加载喂奶来源日期失败：', error);
+      if (isCurrent()) {
+        this.setData({ 'feedingImport.sourceLoading': false, 'feedingImport.sourceLoadError': true });
+      }
+    }
+  },
+
+  retryFeedingImportSourceDates() {
+    const state = this.data.feedingImport;
+    if (state?.sourceLoadError && !state.saving) {
+      return this.loadFeedingImportSourceDates(this._feedingImportSession?.sourceDatesRequest);
+    }
+  },
+
+  moveFeedingImportMonth(e) {
+    const state = this.data.feedingImport;
+    const offset = Number(e.currentTarget.dataset.offset);
+    if (!state || state.saving) return;
+    const isPast = state.mode === 'past';
+    const calendar = isPast ? state.sourceCalendar : state.futureCalendar;
+    if (!calendar || (isPast ? state.sourceLoading : state.loading)) return;
+    if (!((offset === -1 && calendar.canGoBack) || (offset === 1 && calendar.canGoForward))) return;
+    const [year, month] = calendar.month.split('-').map(Number);
+    const nextMonth = this.formatDate(new Date(year, month - 1 + offset, 1)).slice(0, 7);
+    if (isPast) return this.loadFeedingImportSourceDates({ month: nextMonth });
+    this.setData({
+      'feedingImport.futureCalendar': buildFeedingFutureCalendar(nextMonth, state.futureDays, state.date, !state.loadError)
+    });
+  },
+
+  async loadFeedingImportFutureDays(openFutureTab = false) {
+    const session = this._feedingImportSession;
+    const state = this.data.feedingImport;
+    if (!session || !state) return;
+    if (state.loading) {
+      if (openFutureTab) this.setData({ 'feedingImport.mode': 'future' });
+      return;
+    }
+    const today = this.formatDate(new Date());
+    const days = buildFeedingImportFutureDays(today, state.date, state.futureDays);
+    const calendar = buildFeedingFutureCalendar(state.futureCalendar?.month, days, state.date, false);
+    this.setData({
+      'feedingImport.mode': openFutureTab ? 'future' : state.mode,
+      'feedingImport.futureDays': days,
+      'feedingImport.futureCalendar': calendar,
+      'feedingImport.futureRangeLabel': `${days[0].label}至${days[days.length - 1].label}`,
+      'feedingImport.loading': true,
+      'feedingImport.loadError': false
+    });
+    try {
+      const records = await FeedingRecordV2Model.getRecordsForCopyCalendar(
+        session.babyUid, days[0].date, days[days.length - 1].date
+      );
+      const occupiedDates = new Set(records.map((record) => record.date));
+      const futureDays = days.map((day) => {
+        const occupied = occupiedDates.has(day.date);
+        const disabled = occupied || day.date === state.date;
+        return {
+          ...day,
+          occupied,
+          disabled,
+          selected: !disabled && day.selected
+        };
+      });
+      if (this._feedingImportSession !== session) return;
+      this.setData({
+        'feedingImport.futureDays': futureDays,
+        'feedingImport.futureCalendar': buildFeedingFutureCalendar(calendar.month, futureDays, state.date, true),
+        'feedingImport.selectedCount': futureDays.filter((day) => day.selected).length,
+        'feedingImport.loading': false
+      });
+    } catch (error) {
+      console.error('加载未来喂奶日期失败：', error);
+      if (this._feedingImportSession === session) {
+        this.setData({ 'feedingImport.loadError': true, 'feedingImport.loading': false });
+      }
+    }
+  },
+
+  retryFeedingImportFutureDays() {
+    if (!this.data.feedingImport?.saving) return this.loadFeedingImportFutureDays();
+  },
+
+  selectFeedingImportDay(e) {
+    const state = this.data.feedingImport;
+    if (!state || state.saving) return;
+    const date = e.currentTarget.dataset.date;
+    const isPast = state.mode === 'past';
+    const calendar = isPast ? state.sourceCalendar : state.futureCalendar;
+    if (isPast ? state.sourceLoading || state.sourceLoadError : state.loading || state.loadError) return;
+    if (!date || !calendar?.days.some((day) => day.date === date && !day.disabled)) return;
+    if (isPast) {
+      this.setData({ 'feedingImport.pastDate': date });
+      return;
+    }
+    const futureDays = state.futureDays.map((day) => day.date === date ? { ...day, selected: !day.selected } : day);
+    this.setData({
+      'feedingImport.futureDays': futureDays,
+      'feedingImport.futureCalendar': buildFeedingFutureCalendar(calendar.month, futureDays, state.date, true),
+      'feedingImport.selectedCount': futureDays.filter((day) => day.selected).length
+    });
+  },
+
+  async confirmFeedingImport() {
+    const session = this._feedingImportSession;
+    const state = this.data.feedingImport;
+    if (!session || !state || state.saving) return;
+    if (session.babyUid !== getBabyUid() || state.date !== this.data.selectedDate) {
+      this.hideCalendar();
+      wx.showToast({ title: '查看日期或宝宝已变更', icon: 'none' });
+      return;
+    }
+    const isPast = state.mode === 'past';
+    if (isPast
+      ? (state.sourceLoading || state.sourceLoadError || !state.sourceCalendar.days.some((day) => day.date === state.pastDate && !day.disabled))
+      : (state.loading || state.loadError || !state.selectedCount)) return;
+
+    this.setData({ 'feedingImport.saving': true });
+    try {
+      const sourceDateStr = state.pastDate;
+      const targetDate = state.date;
+      const complete = isPast
+        ? await this.applyFeedingCopyToDate(sourceDateStr, targetDate)
+        : await this.prerecordFeedingToSelectedDates(session.babyUid, state);
+      if (complete) {
+        this.setData({ 'feedingImport.saving': false });
+        this.hideCalendar();
+        if (isPast) await this.fetchDailyRecords(targetDate, { silent: true });
+      } else if (!isPast) {
+        await this.loadFeedingImportFutureDays();
+      }
+    } catch (error) {
+      console.error('复制喂奶记录失败：', error);
+      wx.showToast({ title: '复制失败，请重试', icon: 'none' });
+    } finally {
+      if (this._feedingImportSession === session) this.setData({ 'feedingImport.saving': false });
+    }
+  },
+
+  async prerecordFeedingToSelectedDates(babyUid, state) {
+    const sourceRecords = await FeedingRecordV2Model.getRecordsByDate(babyUid, state.date, { allRecords: true });
+    const sourceFeedings = getCopyableV2Feedings(sourceRecords);
+    if (!sourceFeedings.length) {
+      wx.showToast({ title: '当前查看日期暂无喂奶记录', icon: 'none' });
+      return false;
+    }
+    if (babyUid !== getBabyUid()) {
+      wx.showToast({ title: '当前宝宝已切换', icon: 'none' });
+      return false;
+    }
+    const outcomes = await Promise.all(state.futureDays.filter((day) => day.selected && !day.disabled).map(async ({ date, label }) => {
+      if (!isFutureDateKey(date) || isBeyondFuturePrerecordDate(date) || date === state.date) {
+        return { label, status: 'expired' };
+      }
+      try {
+        const records = sourceFeedings.map((feeding) => buildFeedingPrerecord(feeding, date));
+        const status = await FeedingRecordV2Model.addRecordsForEmptyDate(babyUid, date, records);
+        return { label, status };
+      } catch (error) {
+        console.error('预录喂奶记录失败：', date, error);
+        return { label, status: 'failed' };
+      }
+    }));
+    const savedCount = outcomes.filter(({ status }) => status === 'saved').length;
+    if (savedCount === outcomes.length) {
+      wx.showToast({ title: `已复制到 ${savedCount} 个日期`, icon: 'success' });
+      return true;
+    }
+    const messages = [`已复制到 ${savedCount} 个日期`];
+    [
+      ['occupied', '已有记录，已跳过'],
+      ['conflict', '有其他复制操作，请查看对应日期'],
+      ['expired', '已超出可选日期范围'],
+      ['failed', '复制失败，可以重试'],
+      ['unconfirmed', '请到对应日期核对记录']
+    ].forEach(([status, message]) => {
+      const labels = outcomes.filter((result) => result.status === status).map(({ label }) => label);
+      if (labels.length) messages.push(`${labels.join('、')} ${message}`);
+    });
+    wx.showModal({ title: '复制结果', content: messages.join('\n'), showCancel: false });
+    return false;
   },
 
   onCopyFoodToDate() {
@@ -3246,10 +3615,6 @@ function createDataRecordsPageConfig(options = {}) {
       copyCalendarContext: null
     });
 
-    if (type === 'feeding') {
-      await this.applyFeedingCopyToDate(sourceDateStr, targetDate);
-      return;
-    }
     if (type === 'food') {
       await this.applyFoodCopyToDate(sourceDateStr, targetDate);
       return;
@@ -3281,56 +3646,45 @@ function createDataRecordsPageConfig(options = {}) {
     const babyUid = getBabyUid();
     if (!babyUid) {
       wx.showToast({ title: '未找到宝宝信息', icon: 'none' });
-      return;
+      return false;
     }
 
     // 喂奶复制只走 v2（feeding_records_v2）
-    await this.applyV2FeedingCopyToDate(sourceDateStr, targetDateStr, babyUid);
+    return this.applyV2FeedingCopyToDate(sourceDateStr, targetDateStr, babyUid);
   },
 
   async applyV2FeedingCopyToDate(sourceDateStr, targetDateStr, babyUid) {
-    const seenSourceIds = new Set();
-    const sourceRecords = await FeedingRecordV2Model.getRecordsByDate(babyUid, sourceDateStr);
-    const sourceFeedings = (sourceRecords || [])
-      .filter(record => record?.isV2FeedingRecord || Array.isArray(record?.formulaComponents))
-      .filter(record => {
-        const key = record._id || record.id || `${record.startTime || ''}:${JSON.stringify(record.formulaComponents || [])}`;
-        if (seenSourceIds.has(key)) return false;
-        seenSourceIds.add(key);
-        return true;
-      });
+    const sourceRecords = await FeedingRecordV2Model.getRecordsByDate(babyUid, sourceDateStr, { allRecords: true });
+    const sourceFeedings = getCopyableV2Feedings(sourceRecords);
     if (sourceFeedings.length === 0) {
       wx.showToast({ title: '来源日期暂无喂奶记录', icon: 'none' });
-      return;
+      await this.loadFeedingImportSourceDates();
+      return false;
     }
-    const targetRecords = await FeedingRecordV2Model.getRecordsByDate(babyUid, targetDateStr);
+    const targetRecords = await FeedingRecordV2Model.getRecordsByDate(babyUid, targetDateStr, { allRecords: true });
     const shouldContinue = await this.confirmOverwriteForDimension({
       targetDateStr,
       dimensionLabel: '喂奶记录',
       hasExisting: (targetRecords || []).length > 0
     });
-    if (!shouldContinue) return;
+    if (!shouldContinue) return false;
 
     const copiedFeedings = sourceFeedings.map(item => cloneV2FeedingForDate(item, targetDateStr, babyUid));
 
-    wx.showLoading({ title: '导入中...' });
     try {
       if (targetRecords && targetRecords.length > 0) {
-        await Promise.all(targetRecords.map(record => FeedingRecordV2Model.deleteRecord(record._id || record.id)));
+        await waitForFeedingImportWrites(targetRecords.map(record => FeedingRecordV2Model.deleteRecord(record._id || record.id)));
       }
       if (copiedFeedings.length > 0) {
-        await Promise.all(copiedFeedings.map(record => FeedingRecordV2Model.addRecord(record)));
+        await waitForFeedingImportWrites(copiedFeedings.map(record => FeedingRecordV2Model.addRecord(record)));
       }
       await DailySummaryV2Model.markDirty(babyUid, targetDateStr);
-      wx.hideLoading();
-      wx.showToast({ title: '已导入到当前日期', icon: 'success' });
-      if (typeof this.forceRefreshData === 'function') {
-        await this.forceRefreshData();
-      }
+      wx.showToast({ title: '已复制到当前日期', icon: 'success' });
+      return true;
     } catch (error) {
       console.error('复制v2喂奶记录失败:', error);
-      wx.hideLoading();
-      wx.showToast({ title: '导入失败', icon: 'none' });
+      wx.showToast({ title: '复制失败，请重试', icon: 'none' });
+      return false;
     }
   },
 
@@ -3501,13 +3855,17 @@ function createDataRecordsPageConfig(options = {}) {
   },
 
   hideCalendar: function() {
+    if (this.data.feedingImport?.saving) return;
+    this._feedingImportSession = null;
     this.setData({
       showCalendarPicker: false,
-      copyCalendarContext: null
+      copyCalendarContext: null,
+      feedingImport: null
     });
   },
 
   prevMonth: function() {
+    if (this.data.feedingImport?.saving) return;
     let year = this.data.calendarYear;
     let month = this.data.calendarMonth - 1;
     
@@ -3520,6 +3878,7 @@ function createDataRecordsPageConfig(options = {}) {
   },
 
   nextMonth: function() {
+    if (this.data.feedingImport?.saving) return;
     let year = this.data.calendarYear;
     let month = this.data.calendarMonth + 1;
     
@@ -3597,11 +3956,19 @@ function createDataRecordsPageConfig(options = {}) {
       dateKeys[0],
       dateKeys[dateKeys.length - 1]
     );
+    if (this.getDayMarkBabyUid() !== babyUid) return;
     const marksMap = buildCalendarMarksMap(records);
-    this.setData({
-      calendarDays: attachMarksToCalendarDays(calendarDays, marksMap),
-      dateList: attachMarksToDateList(dateList, marksMap)
-    });
+    const currentCalendar = this.data.calendarDays || [];
+    const currentDates = this.data.dateList || [];
+    const updates = {};
+    // 旧月份的备忘加载完成时，不能覆盖用户已经翻到的新月份。
+    if (hasSameDateRange(calendarDays, currentCalendar)) {
+      updates.calendarDays = attachMarksToCalendarDays(currentCalendar, marksMap);
+    }
+    if (hasSameDateRange(dateList, currentDates)) {
+      updates.dateList = attachMarksToDateList(currentDates, marksMap);
+    }
+    if (Object.keys(updates).length) this.setData(updates);
   },
 
   async refreshCalendarDayMarks(calendarDaysInput) {
