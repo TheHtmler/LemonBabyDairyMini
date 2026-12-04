@@ -1,0 +1,9 @@
+{
+  "name": "adminManager",
+  "version": "1.0.0",
+  "description": "系统管理员和授权管理",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~3.0.1"
+  }
+}

@@ -1,5 +1,4 @@
-const { waitForAppInitialization } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const { buildSettingsPresentation, timeText } = require('../../utils/aiModelSettingsPresentation');
 
 function accountKey() { return getApp().globalData.openid || wx.getStorageSync('openid') || ''; }
@@ -9,37 +8,36 @@ const REASONS = {
   CONFIG_OR_ELIGIBILITY_CHANGED: '配置顺序或模型可用资格发生变化'
 };
 
-Page({
+registerAdminPage('ai-model', {
   data: {
-    hasAccess: false, loading: true, busy: false, ready: false, dirty: false,
+    loading: true, busy: false, ready: false, dirty: false,
     scene: 'search', enabled: false, rows: [], errorText: '',
     queryConfigured: false, renewalConfigured: false, actual: '', actualTime: '', switchReason: '',
     operation: '', detailsExpanded: false, summary: {}, quotaFeedback: {}, catalogFeedback: {}, saveBlocked: false, saveHint: '', summaryLabel: ''
   },
 
-  async onLoad() {
+  onLoad() {
     this._unloaded = false;
     this._requestEpoch = 0;
-    try {
-      await waitForAppInitialization();
-      if (this._unloaded) return;
-      this._account = accountKey();
-      const hasAccess = isDeveloperOpenid(this._account);
-      this.setData({ hasAccess, loading: false });
-      if (hasAccess) await this.loadConfig();
-    } catch (_) {
-      if (!this._unloaded) this.setData({ loading: false, errorText: '账号信息加载失败，请返回重试' });
-    }
   },
 
-  onShow() {
-    if (this._account && this._account !== accountKey()) {
-      this.setData({ hasAccess: false, ready: false, busy: false, loading: false }); return;
-    }
+  onAdminShow(firstAccess) {
+    this._account = accountKey();
     this.stopPolling();
     this._poll = setInterval(() => {
-      if (this.isCurrentAccount() && this.data.ready && !this.data.busy && !this.data.loading) this.loadConfig(true);
+      if (this.isCurrentAccount() && !this.data.checkingAccess && !this.data.accessError && this.data.ready && !this.data.busy && !this.data.loading) {
+        this.loadConfig(true);
+      }
     }, 60000);
+    if (firstAccess) return this.loadConfig();
+  },
+
+  onAdminAccessRevoked() {
+    this.stopPolling();
+    this._requestEpoch += 1;
+    this._view = null;
+    this._draft = null;
+    this._loading = null;
   },
   onHide() { this.stopPolling(); },
   onUnload() { this._unloaded = true; this.stopPolling(); },
@@ -48,8 +46,9 @@ Page({
 
   async callApi(action, data = {}) {
     let response;
-    try { response = await wx.cloud.callFunction({ name: 'featureFlagManager', data: { action, ...data } }); }
+    try { response = await this.callAdminCloudFunction({ name: 'featureFlagManager', data: { action, ...data } }); }
     catch (error) {
+      if (error.code === 'NO_PERMISSION') throw error;
       const detail = String(error.errMsg || error.message || '');
       const message = /timeout|timed out|超时/i.test(detail) ? '云函数调用超时，请确认 featureFlagManager 的超时配置至少为 35 秒' :
         /function.*not.*found|FUNCTION_NOT_FOUND|函数.*不存在/i.test(detail) ? '未找到 featureFlagManager，请先部署云函数' :
@@ -115,7 +114,8 @@ Page({
 
   async loadConfig(quiet = false, discard = false) {
     if (!this.isCurrentAccount() || this.data.busy || this._loading) return;
-    this._loading = true;
+    const request = {};
+    this._loading = request;
     const epoch = ++this._requestEpoch;
     if (!quiet) this.setData({ loading: true, errorText: '' });
     try {
@@ -123,11 +123,10 @@ Page({
       if (this.isCurrentAccount() && epoch === this._requestEpoch) this.applyView(result.view, !discard && this.data.dirty);
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {
-        if (error.code === 'NO_PERMISSION') this.setData({ hasAccess: false, ready: false });
-        else this.setData({ errorText: error.message || '配置加载失败，请重试' });
+        this.setData({ errorText: error.message || '配置加载失败，请重试' });
       }
     } finally {
-      this._loading = false;
+      if (this._loading === request) this._loading = null;
       if (this.isCurrentAccount() && epoch === this._requestEpoch) this.setData({ loading: false });
     }
   },
@@ -205,8 +204,7 @@ Page({
         : sync.status === 'syncing' ? '模型名单同步中' : '已读取最近名单', icon: 'none' });
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {
-        if (error.code === 'NO_PERMISSION') this.setData({ hasAccess: false, ready: false });
-        else this.setData({ errorText: error.message || '模型名单同步失败' });
+        this.setData({ errorText: error.message || '模型名单同步失败' });
       }
     } finally { if (this.isCurrentAccount() && epoch === this._requestEpoch) this.setData({ busy: false, operation: '' }); }
   },
@@ -226,8 +224,7 @@ Page({
       wx.showToast({ title: sync.refreshed ? '额度已同步' : accepted ? sync.status === 'syncing' ? '额度同步中' : '已读取最近状态' : '额度刷新失败', icon: 'none' });
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {
-        if (error.code === 'NO_PERMISSION') this.setData({ hasAccess: false, ready: false });
-        else this.setData({ errorText: error.message || '额度同步失败' });
+        this.setData({ errorText: error.message || '额度同步失败' });
       }
     } finally { if (this.isCurrentAccount() && epoch === this._requestEpoch) this.setData({ busy: false, operation: '' }); }
   },
@@ -243,8 +240,7 @@ Page({
       wx.showToast({ title: '配置已保存', icon: 'success' });
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {
-        if (error.code === 'NO_PERMISSION') this.setData({ hasAccess: false, ready: false });
-        else this.setData({ errorText: error.message || '保存失败，请重试' });
+        this.setData({ errorText: error.message || '保存失败，请重试' });
       }
     } finally { if (this.isCurrentAccount() && epoch === this._requestEpoch) this.setData({ busy: false, operation: '' }); }
   }

@@ -1,4 +1,5 @@
-const { isDeveloperOpenid } = require('../../config/developer');
+const { ADMIN_MENUS } = require('../../config/developer');
+const { fetchAdminAccess, hasAdminPermission } = require('../../utils/adminAccess');
 const { guardNormalPage, enableElderMode } = require('../../utils/elderMode');
 const feedback = require('../../utils/feedback');
 
@@ -8,10 +9,14 @@ const AVATAR_SECURITY_RISK_MESSAGE = '头像含有违规内容，请更换后再
 const AVATAR_SECURITY_CHECK_FAILED_MESSAGE = '头像安全检测失败，请稍后重试';
 
 function canShowMenuItem(item = {}, context = {}) {
-  const { userRole = '', isDeveloper = false, accessibleBabyCount = 0 } = context;
+  const { userRole = '', adminAccess, accessibleBabyCount = 0 } = context;
   if (item.showForCreator && userRole !== 'creator') return false;
   if (item.showForParticipant && userRole !== 'participant') return false;
-  if (item.showForDeveloper && !isDeveloper) return false;
+  if (item.adminPermission && !hasAdminPermission(adminAccess, item.adminPermission)) return false;
+  if (item.showForSuperAdmin && adminAccess?.isSuperAdmin !== true) return false;
+  if (item.showForAdminConfig && !ADMIN_MENUS.some(menu => (
+    menu.id !== 'feedback' && hasAdminPermission(adminAccess, menu.id)
+  ))) return false;
   // 同步数据需要至少两个可访问宝宝才有意义
   if (item.showWhenMultipleBabies && accessibleBabyCount < 2) return false;
   return true;
@@ -190,8 +195,8 @@ const MENU_GROUPS = [
     ]
   },
   {
-    id: 'developer',
-    title: '开发者',
+    id: 'admin',
+    title: '系统管理',
     items: [
       {
         id: 13,
@@ -199,15 +204,23 @@ const MENU_GROUPS = [
         icon: 'info',
         path: '/pkg-misc/feedback-list/index',
         description: '查看用户反馈、回复并记录处理结果',
-        showForDeveloper: true
+        adminPermission: 'feedback'
       },
       {
         id: 18,
-        name: '配置',
+        name: '系统配置',
         icon: 'setting',
         path: '/pkg-misc/developer-config/index',
-        description: '公告、OCR 白名单等开发者配置',
-        showForDeveloper: true
+        description: '查看已授权的系统配置',
+        showForAdminConfig: true
+      },
+      {
+        id: 26,
+        name: '管理员管理',
+        icon: 'setting',
+        path: '/pkg-misc/admin-settings/index',
+        description: '添加管理员并分配菜单权限',
+        showForSuperAdmin: true
       }
     ]
   },
@@ -243,7 +256,6 @@ Page({
     isEditingProfile: false,
     tempNickName: '',
     userRole: '', // 用户角色
-    isDeveloper: false,
     menuGroups: MENU_GROUPS,
     visibleMenuGroups: [],
     defaultAvatarUrl: '/images/LemonLogo.png',
@@ -270,10 +282,29 @@ Page({
 
   onShow: function () {
     if (guardNormalPage()) return;
-    this.refreshIdentityState();
+    this.refreshAdminAccess();
     this.loadAccessibleBabyCount();
     if (this.data.uploadingAvatar) return;
     this.getBabyInfo();
+  },
+
+  onUnload() {
+    this._accessRequest = null;
+  },
+
+  async refreshAdminAccess() {
+    const request = fetchAdminAccess();
+    this._accessRequest = request;
+    this._adminAccess = null;
+    this.refreshIdentityState();
+    try {
+      const access = await request;
+      if (this._accessRequest !== request) return;
+      this._adminAccess = access;
+      this.refreshIdentityState();
+    } catch (error) {
+      console.warn('加载管理员权限失败:', error);
+    }
   },
 
   // 加载可访问宝宝数量：≥2 时「同步数据」菜单才显示，数量变化后重建菜单
@@ -298,13 +329,11 @@ Page({
     const app = getApp();
     const userRole = app.globalData.userRole || wx.getStorageSync('user_role') || '';
     const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-    const isDeveloper = isDeveloperOpenid(openid);
     this.setData({
       userRole,
-      isDeveloper,
       visibleMenuGroups: buildVisibleMenuGroups(this.data.menuGroups, {
         userRole,
-        isDeveloper,
+        adminAccess: this._adminAccess,
         accessibleBabyCount: this.data.accessibleBabyCount
       })
     });

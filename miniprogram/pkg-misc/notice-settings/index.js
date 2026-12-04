@@ -1,5 +1,4 @@
-const { waitForAppInitialization } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const { applyReleaseNoticeUpdate, formatReleaseNoticeDate, formatReleaseNoticeTime } = require('../../utils/releaseNotice');
 
 function noticeDate(entry) {
@@ -7,9 +6,8 @@ function noticeDate(entry) {
   return entry.date || formatReleaseNoticeTime(publishedAt).slice(0, 10);
 }
 
-Page({
+registerAdminPage('notice', {
   data: {
-    hasAccess: true,
     ready: false,
     canManage: false,
     loading: true,
@@ -30,18 +28,10 @@ Page({
     saveError: ''
   },
 
-  async onLoad() {
+  async onAdminShow(firstAccess) {
+    if (!firstAccess) return;
     this.setData({ loading: true, loadError: '', ready: false, canManage: false });
     try {
-      await waitForAppInitialization();
-      const app = getApp();
-      const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-
-      if (!isDeveloperOpenid(openid)) {
-        this.setData({ hasAccess: false });
-        return;
-      }
-
       const notice = await this.callManager({ action: 'getHomeReleaseNoticeConfig' });
       this.applyNotice(notice);
       this.setData({ ready: true });
@@ -52,11 +42,16 @@ Page({
     }
   },
 
+  onAdminAccessRevoked() {
+    this._entries = [];
+    this._publishAttempt = null;
+  },
+
   async callManager(data) {
     const readOnly = data.action === 'getHomeReleaseNoticeConfig';
     if (!readOnly && !this.data.canManage) throw new Error('更新公告云函数后可管理公告');
 
-    const res = await wx.cloud.callFunction({ name: 'featureFlagManager', data });
+    const res = await this.callAdminCloudFunction({ name: 'featureFlagManager', data });
     const result = res?.result;
     if (!result?.ok) {
       throw Object.assign(new Error(result?.message || '公告操作失败，请重试'), { code: result?.code });

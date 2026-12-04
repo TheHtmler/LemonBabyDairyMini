@@ -1,5 +1,5 @@
 <view class="ocr-access-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
+  <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="hero-card">
       <text class="hero-title">OCR 入口配置</text>
       <text class="hero-subtitle">控制创建报告页的拍照识别入口。保存后立即生效，云函数也会按同一配置拒绝未授权调用。</text>
@@ -60,8 +60,13 @@
     </view>
   </view>
 
+  <view wx:elif="{{checkingAccess}}" class="empty-card"><text>正在校验权限…</text></view>
+  <view wx:elif="{{accessError}}" class="empty-card">
+    <text>{{accessError}}</text>
+    <button size="mini" bindtap="checkAccess">重试</button>
+  </view>
   <view wx:else class="empty-card">
     <text class="empty-title">无权限访问</text>
-    <text class="empty-subtitle">该配置仅开发者可见。</text>
+    <text class="empty-subtitle">当前账号未获得该菜单的权限。</text>
   </view>
 </view>

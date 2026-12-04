@@ -1,11 +1,13 @@
 // 统一维护反馈身份与未读数量，供首页消息提醒和详情阅读状态使用。
 const CACHE_MS = 30000;
+const ADMIN_ACTIONS = new Set(['list', 'reply', 'updateStatus', 'delete']);
 const listeners = new Set();
 let identity = '';
 let generation = 0;
 let revision = 0;
 let count = 0;
 let adminPendingCount = 0;
+let isFeedbackAdmin = false;
 let known = false;
 let refreshedAt = 0;
 let pending = null;
@@ -21,7 +23,7 @@ function currentIdentity() {
 }
 
 function snapshot() {
-  return { identity, generation, revision, count, adminPendingCount, known };
+  return { identity, generation, revision, count, adminPendingCount, isFeedbackAdmin, known };
 }
 
 function publish() {
@@ -37,6 +39,7 @@ function resetFeedbackState() {
   revision += 1;
   count = 0;
   adminPendingCount = 0;
+  isFeedbackAdmin = false;
   known = false;
   refreshedAt = 0;
   pending = null;
@@ -77,6 +80,12 @@ async function callFeedback(action, data = {}) {
   }
   const result = response?.result;
   if (!result?.ok) {
+    if (result?.code === 'FORBIDDEN' && (ADMIN_ACTIONS.has(action) || data.view === 'admin')) {
+      isFeedbackAdmin = false;
+      adminPendingCount = 0;
+      // 管理接口拒绝访问后，旧计数请求也不能恢复管理员状态。
+      invalidateUnread();
+    }
     const error = new Error(result?.message || '反馈服务暂时不可用，请稍后重试');
     error.code = result?.code || 'SERVICE_ERROR';
     throw error;
@@ -110,16 +119,26 @@ async function refreshUnread({ force = false } = {}) {
   if (pending) return pending;
   const requestRevision = revision;
   const session = generation;
+  const isCurrent = () => syncIdentity() === owner && session === generation && revision === requestRevision;
   const request = callFeedback('getUnreadCount').then(result => {
     // 已读写入或切换身份后，写入之前发出的统计不能覆盖新状态。
-    if (syncIdentity() === owner && session === generation && revision === requestRevision) {
+    if (isCurrent()) {
       count = Math.max(0, Number(result.count) || 0);
-      adminPendingCount = Math.max(0, Number(result.adminPendingCount) || 0);
+      isFeedbackAdmin = result.isFeedbackAdmin === true;
+      adminPendingCount = isFeedbackAdmin ? Math.max(0, Number(result.adminPendingCount) || 0) : 0;
       known = true;
       refreshedAt = Date.now();
       publish();
     }
     return snapshot();
+  }).catch(error => {
+    if (isCurrent() && isFeedbackAdmin) {
+      isFeedbackAdmin = false;
+      adminPendingCount = 0;
+      refreshedAt = 0;
+      publish();
+    }
+    throw error;
   }).finally(() => {
     if (pending === request) pending = null;
   });

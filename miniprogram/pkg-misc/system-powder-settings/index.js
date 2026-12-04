@@ -1,5 +1,5 @@
-const { waitForAppInitialization, handleError } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { handleError } = require('../../utils/index');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const {
   POWDER_CATEGORIES,
   getDefaultProteinRole
@@ -49,9 +49,8 @@ function formatListItem(item = {}) {
   };
 }
 
-Page({
+registerAdminPage('system-powder', {
   data: {
-    hasAccess: true,
     loading: true,
     saving: false,
     uploading: false,
@@ -66,17 +65,9 @@ Page({
     imagePreviewUrl: ''
   },
 
-  async onLoad() {
+  async onAdminShow(firstAccess) {
+    if (!firstAccess) return;
     try {
-      await waitForAppInitialization();
-      const app = getApp();
-      const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-
-      if (!isDeveloperOpenid(openid)) {
-        this.setData({ hasAccess: false, loading: false });
-        return;
-      }
-
       await this.loadList();
     } catch (error) {
       this.setData({ loading: false });
@@ -85,7 +76,7 @@ Page({
   },
 
   async callManager(data = {}) {
-    const res = await wx.cloud.callFunction({
+    const res = await this.callAdminCloudFunction({
       name: 'systemPowderManager',
       data
     });
@@ -174,9 +165,9 @@ Page({
       return;
     }
     try {
-      const { fileList } = await wx.cloud.getTempFileURL({
+      const { fileList } = await this.runAdminRequest(() => wx.cloud.getTempFileURL({
         fileList: [{ fileID: fileId, maxAge: 3600 }]
-      });
+      }));
       this.setData({ imagePreviewUrl: fileList?.[0]?.tempFileURL || '' });
     } catch (error) {
       console.warn('解析奶粉图片预览失败:', error);
@@ -187,11 +178,11 @@ Page({
   async choosePowderImage() {
     if (this.data.uploading || this.data.saving) return;
     try {
-      const chooseRes = await wx.chooseImage({
+      const chooseRes = await this.runAdminRequest(() => wx.chooseImage({
         count: 1,
         sizeType: ['compressed'],
         sourceType: ['album', 'camera']
-      });
+      }));
       const tempFilePath = chooseRes?.tempFilePaths?.[0];
       if (!tempFilePath) return;
       await this.uploadPowderImage(tempFilePath);
@@ -210,10 +201,10 @@ Page({
       const extMatch = (tempFilePath || '').match(/\.[a-zA-Z0-9]+$/);
       const ext = extMatch ? extMatch[0] : '.jpg';
       const cloudPath = `powder_catalog_images/powder_${Date.now()}${ext}`;
-      const result = await wx.cloud.uploadFile({
+      const result = await this.runAdminRequest(() => wx.cloud.uploadFile({
         cloudPath,
         filePath: tempFilePath
-      });
+      }));
       if (!result?.fileID) {
         throw new Error('图片上传失败');
       }

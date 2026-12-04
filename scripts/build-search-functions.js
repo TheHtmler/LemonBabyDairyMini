@@ -37,6 +37,15 @@ for (const file of ['recipeProtein.js', 'proteinComposition.js']) {
 writeGenerated('cloudfunctions/rebuildDailySummaryV2/lib/nutritionProvenance.js', fs.readFileSync(path.join(root, 'miniprogram/utils/nutritionProvenance.js'), 'utf8'));
 writeGenerated('cloudfunctions/searchManager/lib/config/milkCategoryTags.js', fs.readFileSync(path.join(root, 'miniprogram/config/milkCategoryTags.js'), 'utf8'));
 if (fs.existsSync(path.join(root, 'packages/ai-access-core'))) copy('packages/ai-access-core', ['cloudfunctions/searchManager/lib/ai', 'cloudfunctions/recognizeNutritionLabel/lib/ai', 'cloudfunctions/featureFlagManager/lib/ai', 'cloudfunctions/syncAiModelQuota/lib/ai', 'cloudfunctions/recognizeReportCustom/lib/ai']);
+// 管理权限共用同一份规则，各云函数上传目录内保留独立部署所需副本。
+const adminAccess = fs.readFileSync(path.join(root, 'packages/admin-access-core/access.js'));
+for (const name of [
+  'adminManager', 'appConfigManager', 'featureFlagManager', 'feedbackManager', 'systemPowderManager',
+  'systemFoodManager', 'recipeWallManager', 'migrateSystemFoods', 'migrateSystemPowders',
+  'migrateFoodType', 'migrateProteinQuality'
+]) {
+  writeGenerated('cloudfunctions/' + name + '/lib/adminAccess.js', adminAccess);
+}
 // 识别额度的用户文案与错误分类在前端、独立云函数之间保持同源。
 writeGenerated('miniprogram/utils/recognitionErrors.js', fs.readFileSync(path.join(root, 'packages/ai-access-core/recognitionErrors.js')));
 writeGenerated('cloudfunctions/recognizeReportCustom/lib/config/reportTypes.js', fs.readFileSync(path.join(root, 'miniprogram/constants/reportTypes.js')));

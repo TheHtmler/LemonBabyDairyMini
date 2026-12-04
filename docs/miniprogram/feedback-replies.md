@@ -38,9 +38,9 @@
 
 在云开发控制台为 **`feedback_messages` 集合**配置 `feedback-messages.rules.json` 中的规则：客户端直读和直写均禁止，所有请求通过 `feedbackManager`。不要把这份集合规则用于云函数调用权限，否则会阻断正常调用。
 
-为 **`feedback_thread_entries` 集合**配置同目录的 `feedback-thread-entries.rules.json`，同样禁止客户端直读直写。读取处理记录、引用记录和追加记录均先核对主记录所有者或固定管理员身份，不能用共享宝宝的权限代替本人权限。
+为 **`feedback_thread_entries` 集合**配置同目录的 `feedback-thread-entries.rules.json`，同样禁止客户端直读直写。云函数核对主记录所有者或「反馈列表」管理权限后，才允许读取、引用或追加处理记录。
 
-云函数使用微信上下文 `OPENID` 验证提交者和既有管理员白名单；客户端传入的视图、用户身份或角色不能代替服务端授权。普通用户响应只返回反馈内容、状态、时间及回复字段，不返回联系方式、设备、管理员身份或保存请求标识。
+云函数以微信上下文 `OPENID` 识别提交者和获授权的管理员。普通用户响应仅包含反馈内容、状态、时间及回复字段。
 
 规则语法参考：[CloudBase 数据库安全规则](https://docs.cloudbase.net/database/security-rules)、[安全规则介绍](https://docs.cloudbase.net/rule/introduce)。本次未读取或修改线上权限，上线前需在实际环境确认。
 
@@ -65,7 +65,7 @@
 
 当前接口为 `submit`、`listMine`、`list`、`getDetail`、`listEntries`、`appendEntry`、`getUnreadCount`、`markReplyRead`、`updateStatus`、`delete`。旧的覆盖式 `saveReply` 已移除；云函数与小程序必须配套发布。
 
-`getUnreadCount` 返回个人未读 `count` 和管理员待处理 `adminPendingCount`。后者由云端白名单判断，普通用户固定返回 0，不查询全局待办。管理员待处理数量独立查询整个集合，不从最多 100 条的列表中计算。首页与消息中心沿用此前的汇总方式，追加记录不会将同一反馈重复计数。
+`getUnreadCount` 返回个人未读 `count`、反馈管理权限 `isFeedbackAdmin` 和管理员待处理 `adminPendingCount`。云函数仅为获授权的账号查询全局待办，并按整个集合的待处理记录计数。首页与消息中心汇总个人未读和管理待办，按反馈计数。
 
 - `appendEntry` 携带 `id`、`view`、`content`、`mode`、`baseConversationVersion`、`requestId` 及可选 `replyToId`；用户视图只允许补充，管理员视图由服务端验证身份后允许回复和处理。
 - 相同请求标识、正文、引用、模式和基础版本重试只产生一条记录。并发记录变更时返回 `CONFLICT`，前端刷新并保留草稿。每个工单同一角色两次成功提交至少间隔 3 秒。

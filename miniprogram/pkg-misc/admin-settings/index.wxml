@@ -1,0 +1,58 @@
+<view class="admin-page">
+  <view wx:if="{{loading}}" class="card status">正在加载管理员…</view>
+  <view wx:elif="{{error}}" class="card status">
+    <text>{{error}}</text>
+    <button size="mini" class="retry-button" bindtap="loadAdmins">重试</button>
+  </view>
+  <view wx:elif="{{!hasAccess}}" class="card status">仅系统超级管理员可管理管理员</view>
+
+  <block wx:else>
+    <view wx:if="{{editor}}" class="card editor">
+      <text class="section-title">{{editor.editing ? '编辑管理员' : '新增管理员'}}</text>
+      <text class="field-label">OpenID</text>
+      <text wx:if="{{editor.editing}}" class="openid">{{editor.openid}}</text>
+      <block wx:else>
+        <input class="field-input" placeholder="粘贴对方的 OpenID" maxlength="128"
+          value="{{editor.openid}}" disabled="{{saving}}" bindinput="onOpenidInput" />
+        <text class="hint">对方可在「我的 → 个人信息」中复制账号信息。</text>
+      </block>
+
+      <text class="field-label">备注（选填）</text>
+      <input class="field-input" placeholder="例如昵称或负责事项" maxlength="50"
+        value="{{editor.remark}}" disabled="{{saving}}" bindinput="onRemarkInput" />
+
+      <text class="field-label">菜单权限</text>
+      <checkbox-group bindchange="onPermissionsChange">
+        <label class="permission-option" wx:for="{{editor.permissions}}" wx:key="id">
+          <checkbox value="{{item.id}}" checked="{{item.checked}}" disabled="{{saving}}" color="#9b6200" />
+          <text>{{item.name}}</text>
+        </label>
+      </checkbox-group>
+      <text wx:if="{{editorError}}" class="error">{{editorError}}</text>
+      <view class="actions editor-actions">
+        <button size="mini" disabled="{{saving}}" bindtap="closeEditor">取消</button>
+        <button size="mini" class="primary" disabled="{{saving}}" loading="{{saving}}" bindtap="saveAdmin">保存</button>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-heading">
+        <text class="section-title">普通管理员</text>
+        <button size="mini" class="primary" disabled="{{saving}}" bindtap="addAdmin">新增管理员</button>
+      </view>
+      <text wx:if="{{!admins.length}}" class="hint empty">还没有普通管理员</text>
+      <view class="admin-row" wx:for="{{admins}}" wx:key="openid">
+        <text wx:if="{{item.remark}}" class="admin-remark">{{item.remark}}</text>
+        <text class="openid">{{item.openid}}</text>
+        <view wx:if="{{item.permissionNames.length}}" class="permissions">
+          <text wx:for="{{item.permissionNames}}" wx:for-item="permission" wx:key="*this" class="permission">{{permission}}</text>
+        </view>
+        <text wx:else class="hint">未分配菜单权限</text>
+        <view class="actions">
+          <button size="mini" disabled="{{saving}}" data-openid="{{item.openid}}" bindtap="editAdmin">编辑</button>
+          <button size="mini" class="danger" disabled="{{saving}}" data-openid="{{item.openid}}" bindtap="removeAdmin">移除</button>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

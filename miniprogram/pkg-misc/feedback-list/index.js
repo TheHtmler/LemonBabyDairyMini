@@ -1,5 +1,5 @@
-const { waitForAppInitialization, handleError } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { handleError } = require('../../utils/index');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const feedback = require('../../utils/feedback');
 
 const STATUS_FILTERS = [
@@ -8,59 +8,35 @@ const STATUS_FILTERS = [
   { value: 'processed', label: '已处理' }
 ];
 
-Page({
+registerAdminPage('feedback', {
   data: {
     statusFilters: STATUS_FILTERS,
     statusFilter: 'all',
     feedbackItems: [],
     loading: true,
-    hasAccess: true,
     lastUpdatedText: '',
     emptyText: '还没有反馈数据'
   },
 
-  hasInitialized: false,
-
-  async onLoad() {
+  onLoad() {
     this._alive = true;
     this._loadSeq = 0;
-    try {
-      await waitForAppInitialization();
-      if (!this._alive) return;
-      const app = getApp();
-      const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-
-      if (!isDeveloperOpenid(openid)) {
-        this.setData({
-          hasAccess: false,
-          loading: false
-        });
-        return;
-      }
-
-      this.hasInitialized = true;
-      const generation = feedback.getUnreadState().generation;
-      this._unsubscribe = feedback.subscribeUnread(state => {
-        if (!this._alive) return;
-        if (state.generation !== generation) {
-          this._loadSeq += 1;
-          this.setData({ hasAccess: false, feedbackItems: [], loading: false });
-          return;
-        }
-      });
-      await this.loadFeedbacks();
-    } catch (error) {
-      this.setData({ loading: false });
-      handleError(error, { title: '加载反馈列表失败' });
-    }
   },
 
-  onShow() {
-    feedback.getUnreadState();
-    if (!this.hasInitialized || !this.data.hasAccess) {
-      return;
+  onAdminShow(firstAccess) {
+    if (firstAccess) {
+      const generation = feedback.getUnreadState().generation;
+      this._unsubscribe = feedback.subscribeUnread(state => {
+        if (state.generation !== generation) this.revokeAdminAccess();
+      });
     }
-    this.loadFeedbacks({ silent: true });
+    return this.loadFeedbacks({ silent: !firstAccess });
+  },
+
+  onAdminAccessRevoked() {
+    this._loadSeq += 1;
+    if (this._unsubscribe) this._unsubscribe();
+    this._unsubscribe = null;
   },
 
   onUnload() {
@@ -86,7 +62,7 @@ Page({
     }
 
     try {
-      const result = await feedback.callFeedback('list', { statusFilter: this.data.statusFilter });
+      const result = await this.runAdminRequest(() => feedback.callFeedback('list', { statusFilter: this.data.statusFilter }));
       if (!this._alive || request !== this._loadSeq) return;
       const feedbackItems = (result.data || []).map(item => this.normalizeFeedbackItem(item));
 
@@ -206,9 +182,9 @@ Page({
         mask: true
       });
 
-      await feedback.callFeedback('updateStatus', {
+      await this.runAdminRequest(() => feedback.callFeedback('updateStatus', {
         id, status: nextStatus, baseConversationVersion: item.conversationVersion
-      });
+      }));
       feedback.invalidateUnread();
       feedback.refreshUnreadSilently({ force: true });
 

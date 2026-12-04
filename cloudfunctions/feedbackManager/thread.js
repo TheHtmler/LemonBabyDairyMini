@@ -11,9 +11,8 @@ function conversationVersion(item) {
 
 function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, requireId,
   version, text, fail, dateText, toUserFeedback, toAdminFeedback, checkText }) {
-  function authorize(item, openid, adminView) {
-    if (adminView) requireAdmin(openid);
-    else if (item.openid !== openid) fail('该反馈不存在或暂时无法查看', 'NOT_FOUND');
+  function requireOwner(item, openid) {
+    if (item.openid !== openid) fail('该反馈不存在或暂时无法查看', 'NOT_FOUND');
   }
 
   function publicEntry(entry) {
@@ -57,9 +56,9 @@ function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, 
   async function getDetail(event, openid) {
     const id = requireId(event.id);
     const adminView = event.view === 'admin';
-    if (adminView) requireAdmin(openid);
+    if (adminView) await requireAdmin(openid);
     const item = await readFeedback(db, id);
-    authorize(item, openid, adminView);
+    if (!adminView) requireOwner(item, openid);
     return {
       ok: true, data: adminView ? toAdminFeedback(item) : toUserFeedback(item),
       canReply: adminView, ...await pageEntries(item)
@@ -67,8 +66,10 @@ function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, 
   }
 
   async function listEntries(event, openid) {
+    const adminView = event.view === 'admin';
+    if (adminView) await requireAdmin(openid);
     const item = await readFeedback(db, requireId(event.id));
-    authorize(item, openid, event.view === 'admin');
+    if (!adminView) requireOwner(item, openid);
     return { ok: true, ...await pageEntries(item, event.before) };
   }
 
@@ -85,8 +86,9 @@ function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, 
     const replyToId = event.replyToId ? requireId(event.replyToId) : '';
     const entryId = 'entry-' + hash(JSON.stringify([id, openid, requestId]));
     const fingerprint = hash(JSON.stringify([content, adminView, mode, replyToId, event.baseConversationVersion]));
+    if (adminView) await requireAdmin(openid);
     const initial = await readFeedback(db, id);
-    authorize(initial, openid, adminView);
+    if (!adminView) requireOwner(initial, openid);
     const prior = await db.collection(ENTRIES).doc(entryId).get();
     if (prior.data && prior.data._id) {
       if (prior.data.requestFingerprint !== fingerprint) fail('提交内容已变化，请使用新的提交标识', 'CONFLICT');
@@ -94,8 +96,9 @@ function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, 
     }
     await checkText(content, openid);
     await db.runTransaction(async transaction => {
+      if (adminView) await requireAdmin(openid, transaction);
       const item = await readFeedback(transaction, id);
-      authorize(item, openid, adminView);
+      if (!adminView) requireOwner(item, openid);
       const duplicate = await transaction.collection(ENTRIES).doc(entryId).get();
       if (duplicate.data && duplicate.data._id) {
         if (duplicate.data.requestFingerprint !== fingerprint) fail('提交内容已变化，请重新提交', 'CONFLICT');
@@ -148,9 +151,10 @@ function createFeedbackThreadService({ db, command, readFeedback, requireAdmin, 
     return getDetail(event, openid);
   }
 
-  async function deleteEntries(id) {
+  async function deleteEntries(id, openid) {
     // 锁定主记录后清理分页，阻止清理期间继续追加；失败时管理员可重试。
     await db.runTransaction(async transaction => {
+      await requireAdmin(openid, transaction);
       await readFeedback(transaction, id, true);
       await transaction.collection('feedback_messages').doc(id).update({ data: { deleting: true } });
     });

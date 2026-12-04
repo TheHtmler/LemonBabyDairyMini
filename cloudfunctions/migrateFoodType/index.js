@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk');
+const { isSuperAdmin } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -19,6 +20,9 @@ async function paginate(collection, handler, pageSize = 100) {
 }
 
 exports.main = async (event = {}) => {
+  if (!isSuperAdmin(cloud.getWXContext().OPENID)) {
+    return { ok: false, code: 'NO_PERMISSION', message: '只有系统超级管理员可以迁移食物类型' };
+  }
   const dryRun = event.dryRun !== false;
   const updateFoods = event.updateFoods !== false;
   const updateRecords = event.updateRecords !== false;

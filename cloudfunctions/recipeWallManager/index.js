@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk');
+const { isSuperAdmin } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -9,14 +10,6 @@ const {
   normalizeDraftPayload,
   escapeRegExp
 } = require('./recipeWallUtils');
-
-const DEVELOPER_OPENIDS = [
-  'oYCao7fijm22dyl6C-tcYJo_G69A'
-];
-
-function isDeveloperOpenid(openid = '') {
-  return DEVELOPER_OPENIDS.includes((openid || '').trim());
-}
 
 function isPostOwner(post = {}, openid = '') {
   if (!openid || !post) return false;
@@ -546,7 +539,7 @@ async function listMine(event, openid) {
 }
 
 async function adminList(event, openid) {
-  if (!isDeveloperOpenid(openid)) {
+  if (!isSuperAdmin(openid)) {
     return { ok: false, message: '无权限' };
   }
   const { page, pageSize, skip } = clampPage(event.page, event.pageSize);
@@ -639,7 +632,7 @@ async function deleteOwn(event, openid) {
 }
 
 async function takeDown(event, openid) {
-  if (!isDeveloperOpenid(openid)) {
+  if (!isSuperAdmin(openid)) {
     return { ok: false, message: '无权限' };
   }
   const postId = String(event.postId || '').trim();
@@ -681,7 +674,6 @@ exports.main = async (event = {}) => {
 };
 
 exports._internal = {
-  isDeveloperOpenid,
   isSecurityViolation,
   inferContentType
 };

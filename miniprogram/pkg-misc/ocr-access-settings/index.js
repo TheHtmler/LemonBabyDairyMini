@@ -1,5 +1,5 @@
-const { waitForAppInitialization, handleError } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { handleError } = require('../../utils/index');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 
 function splitOpenids(text = '') {
   return Array.from(new Set(
@@ -22,9 +22,8 @@ function formatDateTime(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-Page({
+registerAdminPage('ocr-access', {
   data: {
-    hasAccess: true,
     loading: true,
     saving: false,
     scope: 'whitelist',
@@ -35,20 +34,11 @@ Page({
     updatedByText: ''
   },
 
-  async onLoad() {
+  async onAdminShow(firstAccess) {
+    if (!firstAccess) return;
     try {
-      await waitForAppInitialization();
       const app = getApp();
       const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-
-      if (!isDeveloperOpenid(openid)) {
-        this.setData({
-          hasAccess: false,
-          loading: false
-        });
-        return;
-      }
-
       this.setData({ currentOpenid: openid });
       await this.loadConfig();
     } catch (error) {
@@ -58,7 +48,7 @@ Page({
   },
 
   async callManager(data = {}) {
-    const res = await wx.cloud.callFunction({
+    const res = await this.callAdminCloudFunction({
       name: 'featureFlagManager',
       data
     });

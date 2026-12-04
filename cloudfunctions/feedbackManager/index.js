@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk');
 const { createFeedbackThreadService, conversationVersion } = require('./thread');
+const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -14,14 +15,6 @@ const USER_FIELDS = {
   lastMessageContent: true, lastMessageRole: true, lastMessageAt: true
 };
 
-const DEVELOPER_OPENIDS = [
-  'oYCao7fijm22dyl6C-tcYJo_G69A'
-];
-
-function isDeveloperOpenid(openid = '') {
-  return DEVELOPER_OPENIDS.includes(text(openid));
-}
-
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -33,8 +26,8 @@ function fail(message, code = 'INVALID_ARGUMENT') {
   throw error;
 }
 
-function requireAdmin(openid) {
-  if (!isDeveloperOpenid(openid)) fail('当前账号无权管理反馈', 'FORBIDDEN');
+async function requireAdmin(openid, database = db) {
+  if (!await hasAdminPermission(database, openid, 'feedback')) fail('当前账号无权管理反馈', 'FORBIDDEN');
 }
 
 function requireId(id) {
@@ -211,9 +204,7 @@ async function submitFeedback(event = {}, openid = '') {
 }
 
 async function listFeedbacks(event = {}, openid = '') {
-  if (!isDeveloperOpenid(openid)) {
-    return { ok: false, message: '无权限查看反馈列表' };
-  }
+  await requireAdmin(openid);
 
   const statusFilter = event.statusFilter || 'all';
   if (!['all', 'new', 'processed'].includes(statusFilter)) fail('状态筛选无效');
@@ -267,14 +258,17 @@ async function getDetail(event, openid) {
 }
 
 async function getUnreadCount(openid) {
-  const [unread, pending] = await Promise.all([
+  const [unread, isFeedbackAdmin] = await Promise.all([
     db.collection('feedback_messages').where({ openid, hasUnreadReply: true }).count(),
-    // 管理员待办按真实处理状态统计，不受列表筛选或最多 100 条展示限制影响。
-    isDeveloperOpenid(openid)
-      ? db.collection('feedback_messages').where({ status: 'new' }).count()
-      : Promise.resolve({ total: 0 })
+    hasAdminPermission(db, openid, 'feedback').catch(error => {
+      // 授权查询故障时不展示全局待办，个人未读统计仍可使用。
+      console.error('[feedbackManager] 查询反馈管理权限失败', error);
+      return false;
+    })
   ]);
-  return { ok: true, count: unread.total || 0, adminPendingCount: pending.total || 0 };
+  // 管理员待办按真实处理状态统计，不受列表筛选或最多 100 条展示限制影响。
+  const pending = isFeedbackAdmin ? await db.collection('feedback_messages').where({ status: 'new' }).count() : null;
+  return { ok: true, count: unread.total || 0, adminPendingCount: pending?.total || 0, isFeedbackAdmin };
 }
 
 async function markReplyRead(event, openid) {
@@ -299,10 +293,6 @@ async function markReplyRead(event, openid) {
 }
 
 async function updateFeedbackStatus(event = {}, openid = '') {
-  if (!isDeveloperOpenid(openid)) {
-    return { ok: false, message: '无权限更新反馈状态' };
-  }
-
   const id = requireId(event.id);
   const status = event.status;
   if (!Number.isSafeInteger(event.baseConversationVersion) || event.baseConversationVersion < 0) fail('处理记录版本无效');
@@ -312,6 +302,7 @@ async function updateFeedbackStatus(event = {}, openid = '') {
   }
 
   await db.runTransaction(async transaction => {
+    await requireAdmin(openid, transaction);
     const item = await readFeedback(transaction, id);
     if (conversationVersion(item) !== event.baseConversationVersion) {
       fail('处理记录已有更新，请刷新列表后再操作', 'CONFLICT');
@@ -328,13 +319,9 @@ async function updateFeedbackStatus(event = {}, openid = '') {
 }
 
 async function deleteFeedback(event = {}, openid = '') {
-  if (!isDeveloperOpenid(openid)) {
-    return { ok: false, message: '无权限删除反馈' };
-  }
-
   const id = requireId(event.id);
 
-  await threadService.deleteEntries(id);
+  await threadService.deleteEntries(id, openid);
   await db.collection('feedback_messages').doc(id).remove();
 
   return { ok: true };

@@ -1,5 +1,4 @@
-const { waitForAppInitialization } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 
 const QUOTA_FIELDS = [
   { key: 'scan', title: '食物与包装识别', description: '食物、包装和单独发起的 AI 估算共用次数。',
@@ -19,36 +18,22 @@ function parseLimit(value) {
   return limit <= 10000 ? limit : null;
 }
 
-Page({
+registerAdminPage('nutrition-quota', {
   data: {
-    hasAccess: false, loading: true, errorText: '',
     quotas: QUOTA_FIELDS.map(field => ({ key: field.key, title: field.title, description: field.description,
       loading: false, saving: false, ready: false, limitInput: '', currentLimit: 0,
       configured: false, version: 0, canSave: false, fieldError: '', errorText: '', canReload: false }))
   },
 
-  async onLoad() {
-    this._unloaded = false;
-    try {
-      await waitForAppInitialization();
-      if (this._unloaded) return;
-      this._account = accountKey();
-      const hasAccess = isDeveloperOpenid(this._account);
-      this.setData({ hasAccess, loading: false });
-      if (hasAccess) await Promise.all(QUOTA_FIELDS.map(field => this.loadConfig(field.key)));
-    } catch (error) {
-      if (!this._unloaded) this.setData({ loading: false, errorText: '账号信息加载失败，请返回后重试' });
-    }
-  },
-
-  onShow() {
-    if (this._account && accountKey() !== this._account) this.setData({ hasAccess: false, loading: false });
+  onAdminShow(firstAccess) {
+    this._account = accountKey();
+    if (firstAccess) return Promise.all(QUOTA_FIELDS.map(field => this.loadConfig(field.key)));
   },
 
   onUnload() { this._unloaded = true; },
 
-  isCurrentAccount() {
-    return !this._unloaded && this.data.hasAccess && this._account === accountKey();
+  isCurrentAccount(generation = this._accessGeneration) {
+    return !this._unloaded && this.data.hasAccess && generation === this._accessGeneration && this._account === accountKey();
   },
 
   updateField(key, patch) {
@@ -58,7 +43,7 @@ Page({
 
   async callConfig(name, data) {
     const cloudEnvId = getApp().globalData.cloudEnvId;
-    const response = await wx.cloud.callFunction({ name, data, ...(cloudEnvId ? { config: { env: cloudEnvId } } : {}) });
+    const response = await this.callAdminCloudFunction({ name, data, ...(cloudEnvId ? { config: { env: cloudEnvId } } : {}) });
     const result = response && response.result;
     if (!result || !result.ok) {
       throw Object.assign(new Error(result && result.message || '配置操作失败，请重试'), {
@@ -84,15 +69,16 @@ Page({
     const definition = QUOTA_FIELDS.find(field => field.key === key);
     const field = this.data.quotas.find(item => item.key === key);
     if (!definition || !field || field.loading || field.saving || !this.isCurrentAccount()) return;
+    const generation = this._accessGeneration;
     this.updateField(key, { loading: true, ready: false, canSave: false, errorText: '', canReload: false });
     try {
       // 从实际识别函数分别读取，未配置时展示各自云函数真实的兜底值。
       const config = await this.callConfig(definition.cloudFunction, { action: 'getDailyLimit' });
-      if (this.isCurrentAccount()) this.applyConfig(key, config);
+      if (this.isCurrentAccount(generation)) this.applyConfig(key, config);
     } catch (error) {
-      if (this.isCurrentAccount()) this.updateField(key, { errorText: error.message || '加载失败，请重试', canReload: true });
+      if (this.isCurrentAccount(generation)) this.updateField(key, { errorText: error.message || '加载失败，请重试', canReload: true });
     } finally {
-      if (this.isCurrentAccount()) this.updateField(key, { loading: false });
+      if (this.isCurrentAccount(generation)) this.updateField(key, { loading: false });
     }
   },
 
@@ -122,20 +108,20 @@ Page({
     if (dailyLimit === null) {
       this.updateField(key, { fieldError: '请输入 0～10000 的整数', canSave: false }); return;
     }
+    const generation = this._accessGeneration;
     this.updateField(key, { saving: true, errorText: '', canReload: false });
     try {
       const config = await this.callConfig('featureFlagManager', {
         action: definition.updateAction, dailyLimit, expectedVersion: field.version
       });
-      if (!this.isCurrentAccount()) return;
+      if (!this.isCurrentAccount(generation)) return;
       this.applyConfig(key, config);
       wx.showToast({ title: '已保存', icon: 'success' });
     } catch (error) {
-      if (!this.isCurrentAccount()) return;
-      if (error.code === 'NO_PERMISSION') this.setData({ hasAccess: false });
-      else this.updateField(key, { errorText: error.message || '保存失败，请重试', canReload: error.code === 'CONFIG_CONFLICT' });
+      if (!this.isCurrentAccount(generation)) return;
+      this.updateField(key, { errorText: error.message || '保存失败，请重试', canReload: error.code === 'CONFIG_CONFLICT' });
     } finally {
-      if (this.isCurrentAccount()) this.updateField(key, { saving: false });
+      if (this.isCurrentAccount(generation)) this.updateField(key, { saving: false });
     }
   }
 });
