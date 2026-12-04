@@ -5,6 +5,7 @@ const META_COLLECTION = 'system_food_catalog_meta';
 const FOOD_COLLECTION = 'food_catalog';
 const META_KEY = 'system_food_index';
 const INDEX_SCHEMA_VERSION = 3;
+const LOCAL_INDEX_SCHEMA_VERSION = 4;
 const STORAGE_KEYS = {
   version: 'system_food_index_version',
   total: 'system_food_index_total',
@@ -18,6 +19,9 @@ const DEFAULT_PAGE_SIZE = 20;
 const DEFAULT_RESULT_LIMIT = 50;
 const DEFAULT_CLOUD_BATCH_SIZE = 50;
 const MAX_STORAGE_CHUNK_ITEMS = 50;
+const META_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+let lastMetaCheckAt = 0;
+let indexGeneration = 0;
 const INDEX_FIELDS = {
   _id: true,
   name: true,
@@ -27,6 +31,7 @@ const INDEX_FIELDS = {
   schemaVersion: true,
   recordType: true,
   status: true,
+  deletedAt: true,
   sourceType: true,
   ownerType: true,
   sourceFoodCode: true,
@@ -44,6 +49,9 @@ const INDEX_FIELDS = {
   proteinSource: true,
   proteinQuality: true,
   proteinComposition: true,
+  image: true,
+  images: true,
+  tags: true,
   alias: true,
   aliasText: true,
   origin: true
@@ -85,6 +93,7 @@ function buildSearchText(food = {}) {
     food.categoryLevel1 || '',
     food.categoryLevel2 || '',
     food.sourceFoodCode || '',
+    Array.isArray(food.tags) ? food.tags.join(' ') : '',
     Array.isArray(food.alias) ? food.alias.join(' ') : (food.aliasText || food.alias || '')
   ].join(' '));
 }
@@ -126,6 +135,9 @@ function toIndexItem(food = {}) {
     proteinSource: food.proteinSource || 'natural',
     proteinQuality: food.proteinQuality || '',
     proteinComposition: food.proteinComposition || null,
+    ...(food.image ? { image: food.image } : {}),
+    ...(Array.isArray(food.images) && food.images.length ? { images: food.images } : {}),
+    ...(Array.isArray(food.tags) && food.tags.length ? { tags: food.tags } : {}),
     aliasText: food.aliasText || (Array.isArray(food.alias) ? food.alias.join(' / ') : (food.alias || '')),
     searchText: buildSearchText(food)
   };
@@ -140,8 +152,9 @@ async function getRemoteMeta() {
 }
 
 function getLocalIndex() {
-  // 所有本地读取（包括 preferLocal 和网络失败兜底）统一拒绝旧版零值语义。
-  if (Number(wx.getStorageSync(STORAGE_KEYS.schemaVersion)) !== INDEX_SCHEMA_VERSION) return [];
+  // 第 3 版本地索引可离线使用，联网时需重新同步图片和标签。
+  const version = Number(wx.getStorageSync(STORAGE_KEYS.schemaVersion));
+  if (version !== LOCAL_INDEX_SCHEMA_VERSION && version !== INDEX_SCHEMA_VERSION) return [];
   const chunkCount = Number(wx.getStorageSync(STORAGE_KEYS.chunkCount)) || 0;
   if (chunkCount > 0) {
     const chunks = [];
@@ -159,16 +172,15 @@ function getLocalIndex() {
   return Array.isArray(index) ? index : [];
 }
 
-function isLocalIndexFresh(meta) {
+function isLocalIndexFresh(meta, index) {
   if (!meta) return false;
   const localVersion = wx.getStorageSync(STORAGE_KEYS.version);
   const localSchemaVersion = Number(wx.getStorageSync(STORAGE_KEYS.schemaVersion)) || 0;
-  const index = getLocalIndex();
 
   return (
     localVersion === meta.version &&
-    localSchemaVersion === INDEX_SCHEMA_VERSION &&
-    index.length > 0
+    localSchemaVersion === LOCAL_INDEX_SCHEMA_VERSION &&
+    (index.length > 0 || (meta.total === 0 && wx.getStorageSync(STORAGE_KEYS.total) === 0))
   );
 }
 
@@ -200,7 +212,7 @@ async function downloadSystemFoodIndex(options = {}) {
     }
     const res = await query.get();
     const batch = res.data || [];
-    allFoods.push(...batch.map(toIndexItem));
+    allFoods.push(...batch.filter(food => !food.deletedAt).map(toIndexItem));
     if (batch.length < pageSize) {
       hasMore = false;
     } else {
@@ -286,7 +298,7 @@ function saveLocalIndex(meta, index) {
   wx.setStorageSync(STORAGE_KEYS.chunkCount, chunks.length);
   wx.setStorageSync(STORAGE_KEYS.chunksTotal, index.length);
   wx.removeStorageSync(STORAGE_KEYS.index);
-  wx.setStorageSync(STORAGE_KEYS.schemaVersion, INDEX_SCHEMA_VERSION);
+  wx.setStorageSync(STORAGE_KEYS.schemaVersion, LOCAL_INDEX_SCHEMA_VERSION);
 }
 
 function shouldAcceptDownloadedIndex(meta, index) {
@@ -297,15 +309,20 @@ function shouldAcceptDownloadedIndex(meta, index) {
   return Array.isArray(index);
 }
 
-async function getSystemFoodIndex(options = {}) {
-  if (!options.forceRefresh && options.preferLocal === true) {
+function markSystemFoodIndexStale() {
+  indexGeneration += 1;
+  lastMetaCheckAt = 0;
+}
+
+async function getSystemFoodIndex(options = {}, retryAfterChange = true) {
+  const generation = indexGeneration;
+  if (!options.forceRefresh && options.preferLocal === true && lastMetaCheckAt > 0 &&
+      Date.now() - lastMetaCheckAt < META_CHECK_INTERVAL_MS) {
     const localIndex = getLocalIndex();
-    if (localIndex.length > 0) {
-      return localIndex;
-    }
+    if (localIndex.length > 0) return localIndex;
   }
 
-  let meta = null;
+  let meta;
   try {
     meta = await getRemoteMeta();
   } catch (error) {
@@ -314,43 +331,44 @@ async function getSystemFoodIndex(options = {}) {
     if (localIndex.length > 0 && !options.forceRefresh) return localIndex;
   }
 
-  if (!options.forceRefresh && isLocalIndexFresh(meta)) {
-    return getLocalIndex();
+  if (generation !== indexGeneration) {
+    return retryAfterChange ? getSystemFoodIndex(options, false) : getLocalIndex();
+  }
+  const localIndex = getLocalIndex();
+  if (!options.forceRefresh && isLocalIndexFresh(meta, localIndex)) {
+    lastMetaCheckAt = Date.now();
+    return localIndex;
   }
 
   const cloudIndex = await downloadSystemFoodIndexFromCloudFunction(options);
-  if (cloudIndex) {
-    if (!shouldAcceptDownloadedIndex(meta, cloudIndex)) {
-      console.warn('系统食物云端索引为空，保留本地缓存');
-      return getLocalIndex();
-    }
-    if (meta) {
-      try {
-        saveLocalIndex(meta, cloudIndex);
-      } catch (error) {
-        console.warn('系统食物索引写入本地缓存失败，本次仍使用云端索引:', error);
-      }
-    }
-    return cloudIndex;
-  }
-
-  if (!options.allowClientPaging) {
-    return getLocalIndex();
-  }
-
-  const index = await downloadSystemFoodIndex(options);
+  const index = cloudIndex ?? (options.allowClientPaging ? await downloadSystemFoodIndex(options) : null);
   if (!shouldAcceptDownloadedIndex(meta, index)) {
-    console.warn('系统食物客户端索引为空，保留本地缓存');
+    if (index) console.warn('系统食物索引为空，保留本地缓存');
     return getLocalIndex();
   }
-  if (meta) {
+
+  // 整库分页期间可能有管理员保存，只有首尾版本一致时才能提交本地索引。
+  let latestMeta = null;
+  if (meta !== undefined) {
     try {
-      saveLocalIndex(meta, index);
+      latestMeta = await getRemoteMeta();
     } catch (error) {
-      console.warn('系统食物索引写入本地缓存失败，本次仍使用云端索引:', error);
+      console.warn('复核系统食物索引版本失败:', error);
+      const currentIndex = getLocalIndex();
+      return currentIndex.length > 0 ? currentIndex : index;
     }
   }
+  if (generation !== indexGeneration || latestMeta?.version !== meta?.version) {
+    return retryAfterChange ? getSystemFoodIndex(options, false) : getLocalIndex();
+  }
 
+  if (!meta) return index;
+  try {
+    saveLocalIndex(meta, index);
+    lastMetaCheckAt = Date.now();
+  } catch (error) {
+    console.warn('系统食物索引写入本地缓存失败，本次仍使用已下载索引:', error);
+  }
   return index;
 }
 
@@ -366,6 +384,7 @@ function searchSystemFoodIndex(index = [], keyword = '', options = {}) {
 
 module.exports = {
   getSystemFoodIndex,
+  markSystemFoodIndexStale,
   hasLocalIndex,
   searchSystemFoodIndex,
   toIndexItem,

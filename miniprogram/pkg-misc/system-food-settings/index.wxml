@@ -1,0 +1,183 @@
+<page-meta page-style="{{editor ? 'overflow: hidden;' : ''}}" />
+
+<view class="food-settings-page">
+  <view class="panel state" wx:if="{{checkingAccess}}">正在校验权限…</view>
+  <view class="panel state" wx:elif="{{accessError}}">
+    <text>{{accessError}}</text>
+    <button class="button" bindtap="checkAccess">重试</button>
+  </view>
+  <view class="panel state" wx:elif="{{!hasAccess}}">该配置仅管理员可访问。</view>
+
+  <block wx:else>
+    <view class="panel tools">
+      <text class="hint">此处的修改会同步到所有用户的系统食物库。</text>
+      <view class="search-row">
+        <input class="field" placeholder="搜索名称、别名、分类、标签或编码" maxlength="120" confirm-type="search" value="{{searchInput}}" bindinput="onSearchInput" bindconfirm="search" />
+        <button class="button" bindtap="search">搜索</button>
+      </view>
+      <view class="tool-actions">
+        <button wx:if="{{searchInput || keyword}}" class="button" bindtap="clearSearch">清除搜索</button>
+        <button class="button primary add-button" disabled="{{!!pendingId || saving}}" bindtap="showAddEditor">新增系统食物</button>
+      </view>
+    </view>
+
+    <view class="panel error" wx:if="{{operationError}}">{{operationError}}</view>
+
+    <view class="panel food-list" wx:if="{{items.length}}">
+      <view class="food-row" wx:for="{{items}}" wx:key="_id">
+        <view class="food-heading">
+          <text class="food-name">{{item.name}}</text>
+          <text wx:if="{{item.status === 'archived'}}" class="food-status">已下架</text>
+        </view>
+        <view class="food-meta">
+          <text>{{item.category}}{{item.categoryLevel2 ? ' / ' + item.categoryLevel2 : ''}}</text>
+          <text wx:if="{{item.sourceFoodCode}}">{{item.sourceFoodCode}}</text>
+        </view>
+        <view class="tag-list" wx:if="{{item.tags && item.tags.length}}">
+          <text class="tag" wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this">{{tag}}</text>
+        </view>
+        <view class="row-actions">
+          <button class="button" disabled="{{!!pendingId || saving}}" data-id="{{item._id}}" bindtap="showEditEditor">编辑</button>
+          <button class="button {{item.status === 'archived' ? '' : 'danger'}}" disabled="{{!!pendingId || saving}}" data-id="{{item._id}}" bindtap="changeStatus">{{item.status === 'archived' ? '恢复' : '下架'}}</button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{listLoading}}" class="panel state">正在读取系统食物…</view>
+    <view wx:elif="{{listError}}" class="panel state">
+      <text>{{listError}}</text>
+      <button class="button" bindtap="retryList">重试</button>
+    </view>
+    <view wx:elif="{{!items.length}}" class="panel state">{{keyword ? '没有匹配的系统食物' : '还没有系统食物'}}</view>
+    <button wx:elif="{{nextOffset !== null}}" class="button more-button" bindtap="loadMore">加载更多</button>
+  </block>
+
+  <view class="editor-mask" wx:if="{{editor}}">
+    <view class="editor-sheet">
+      <view class="editor-heading">
+        <text class="editor-title">{{editor.id ? '编辑系统食物' : '新增系统食物'}}</text>
+        <text class="hint" wx:if="{{editor.sourceFoodCode}}">食物编码 {{editor.sourceFoodCode}}</text>
+      </view>
+      <scroll-view class="editor-body" scroll-y>
+        <view class="form-row">
+          <text class="label">名称</text>
+          <input class="field" value="{{editor.name}}" placeholder="必填" maxlength="120" disabled="{{saving || pendingId}}" data-field="name" bindinput="onEditorInput" />
+        </view>
+        <block wx:for="{{categoryFields}}" wx:for-item="categoryField" wx:key="key">
+          <view wx:if="{{categoryField.key === 'category' || editor.category}}" class="form-row food-category-row">
+            <text class="label">{{categoryField.label}}</text>
+            <view class="food-category-control">
+              <view class="category-picker-row">
+                <picker class="category-picker" mode="selector" range="{{categoryField.options}}" value="{{categoryField.index}}"
+                  disabled="{{categoryField.disabled || saving || !!pendingId || categorySaving}}" data-field="{{categoryField.key}}" bindchange="onCategorySelection">
+                  <view class="field category-picker-display form-picker-face {{categoryField.value ? '' : 'category-placeholder'}}"
+                    hover-class="{{categoryField.disabled || saving || pendingId || categorySaving ? 'none' : 'form-picker-pressed'}}" hover-start-time="0" hover-stay-time="100">
+                    <text class="form-picker-value">{{categoryField.value || categoryField.placeholder}}</text>
+                    <view class="form-picker-icon" aria-hidden="{{true}}"><view class="form-picker-chevron"></view></view>
+                  </view>
+                </picker>
+                <view class="category-add-trigger {{categoryField.disabled || saving || pendingId || categorySaving ? 'form-picker-disabled' : ''}}"
+                  role="button" data-field="{{categoryField.key}}" bindtap="toggleCategoryCreator">{{categoryField.expanded ? '收起' : '新增'}}</view>
+              </view>
+              <view class="custom-category-row" wx:if="{{categoryField.expanded}}">
+                <input class="custom-category-input" placeholder="输入新分类名称" value="{{categoryField.input}}" maxlength="80"
+                  disabled="{{saving || !!pendingId || categorySaving}}" confirm-type="done"
+                  data-field="{{categoryField.key}}" bindinput="onCustomCategoryInput" bindconfirm="addCustomCategory" />
+                <view class="custom-category-button {{categorySaving ? 'form-picker-disabled' : ''}}" role="button"
+                  data-field="{{categoryField.key}}" bindtap="addCustomCategory">添加</view>
+              </view>
+            </view>
+          </view>
+        </block>
+        <view class="tag-editor">
+          <view class="form-row tag-entry">
+            <text class="label">自定义标签</text>
+            <input class="field" aria-label="自定义标签" value="{{editor.tagInput}}" placeholder="输入标签，用顿号分隔" confirm-type="done" disabled="{{saving || pendingId}}" data-field="tagInput" bindinput="onEditorInput" bindconfirm="addTags" />
+            <button class="button tag-add" disabled="{{saving || pendingId || !editor.tagInput}}" bindtap="addTags">添加</button>
+          </view>
+          <view class="tag-list" wx:if="{{editor.tags.length}}">
+            <view class="tag" wx:for="{{editor.tags}}" wx:key="*this">
+              <text>{{item}}</text>
+              <button class="tag-remove" aria-label="{{'移除标签 ' + item}}" disabled="{{saving || pendingId}}" data-tag="{{item}}" bindtap="removeTag">×</button>
+            </view>
+          </view>
+        </view>
+        <view class="form-row">
+          <text class="label">别名</text>
+          <input class="field" value="{{editor.aliasText}}" placeholder="多个别名用顿号分隔" maxlength="250" disabled="{{saving || pendingId}}" data-field="aliasText" bindinput="onEditorInput" />
+        </view>
+        <view class="form-row">
+          <text class="label">蛋白来源</text>
+          <picker mode="selector" range="{{editor.protein.options}}" range-key="label" value="{{editor.protein.index}}" disabled="{{saving || pendingId}}" data-field="protein" bindchange="onSelectionChange">
+            <view class="field picker-field">{{editor.protein.options[editor.protein.index].label}}<text>⌄</text></view>
+          </picker>
+        </view>
+        <view class="form-row" wx:if="{{editor.protein.options[editor.protein.index].value === 'natural'}}">
+          <text class="label">蛋白质量</text>
+          <picker mode="selector" range="{{editor.quality.options}}" range-key="label" value="{{editor.quality.index}}" disabled="{{saving || pendingId}}" data-field="quality" bindchange="onSelectionChange">
+            <view class="field picker-field">{{editor.quality.options[editor.quality.index].label}}<text>⌄</text></view>
+          </picker>
+        </view>
+        <view class="form-row">
+          <text class="label">营养基准</text>
+          <input class="field" type="digit" value="{{editor.quantity}}" placeholder="基准数量" disabled="{{saving || pendingId}}" data-field="quantity" bindinput="onEditorInput" />
+          <picker class="unit-picker" mode="selector" range="{{editor.unit.options}}" range-key="label" value="{{editor.unit.index}}" disabled="{{saving || pendingId}}" data-field="unit" bindchange="onSelectionChange">
+            <view class="field picker-field">{{editor.unit.options[editor.unit.index].label}}<text>⌄</text></view>
+          </picker>
+        </view>
+
+        <view class="nutrient-heading">
+          <text class="form-title">基准用量的营养成分</text>
+          <text class="hint">未知留空，含量为零时填 0。</text>
+        </view>
+        <view class="form-row energy-row">
+          <text class="label">热量（kcal）</text>
+          <view class="energy-control">
+            <input class="field" type="digit" value="{{editor.calories}}" placeholder="未知" disabled="{{saving || pendingId}}"
+              data-field="calories" bindinput="onEditorInput" />
+            <view class="energy-convert-row">
+              <input class="field" type="digit" value="{{editor.energyKjInput}}" placeholder="输入包装标注的 kJ" disabled="{{saving || pendingId}}"
+                confirm-type="done" data-field="energyKjInput" bindinput="onEditorInput" bindconfirm="applyKjToKcal" />
+              <button class="button energy-convert-button" disabled="{{saving || pendingId || !editor.energyKjInput}}" bindtap="applyKjToKcal">换算</button>
+            </view>
+            <text class="hint">1 kcal = 4.184 kJ，换算后填入上方热量</text>
+          </view>
+        </view>
+        <view class="form-row" wx:for="{{nutrientFields}}" wx:key="key">
+          <text class="label">{{item.label}}（{{item.unit}}）</text>
+          <input class="field" type="digit" value="{{editor.nutrients[item.key]}}" placeholder="未知" disabled="{{saving || pendingId}}" data-field="{{'nutrients.' + item.key}}" bindinput="onEditorInput" />
+        </view>
+
+        <view class="photo-heading">
+          <text class="form-title">食物图片</text>
+          <text class="hint">{{editor.photos.length}} / {{maxPhotos}} 张</text>
+        </view>
+        <view class="photo-list">
+          <view class="photo" wx:for="{{editor.photos}}" wx:key="file">
+            <view class="photo-preview" role="button" aria-label="{{'预览第 ' + (index + 1) + ' 张图片'}}" data-index="{{index}}" bindtap="previewPhoto">
+              <image wx:if="{{item.preview}}" src="{{item.preview}}" mode="aspectFill" />
+              <text wx:else>预览</text>
+            </view>
+            <view class="photo-actions">
+              <text class="cover-label" wx:if="{{index === 0}}">封面</text>
+              <button class="photo-button" wx:else disabled="{{saving || pendingId || choosingPhotos}}" data-index="{{index}}" bindtap="setPhotoCover">设为封面</button>
+              <button class="photo-button" aria-label="{{'移除第 ' + (index + 1) + ' 张图片'}}" disabled="{{saving || pendingId || choosingPhotos}}" data-index="{{index}}" bindtap="removePhoto">移除</button>
+            </view>
+          </view>
+          <button class="photo-add" wx:if="{{editor.photos.length < maxPhotos}}" disabled="{{saving || pendingId || choosingPhotos}}" loading="{{choosingPhotos}}" bindtap="choosePhotos">
+            <text class="photo-plus">＋</text>
+            <text>添加图片</text>
+          </button>
+        </view>
+      </scroll-view>
+      <view class="editor-footer">
+        <text class="error" wx:if="{{editorError}}">{{editorError}}</text>
+        <view class="editor-actions">
+          <button class="button" disabled="{{saving || !!pendingId || choosingPhotos || categorySaving}}" bindtap="closeEditor">{{editorConflict && !editor.id ? '返回列表' : '取消'}}</button>
+          <button class="button primary" wx:if="{{editorConflict && editor.id}}" loading="{{!!pendingId}}" disabled="{{!!pendingId || choosingPhotos || categorySaving}}" bindtap="reloadEditor">放弃修改并重读</button>
+          <button class="button primary" wx:elif="{{!editorConflict}}" loading="{{saving}}" disabled="{{saving || !!pendingId || choosingPhotos || categorySaving}}" bindtap="saveEditor">保存</button>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

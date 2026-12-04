@@ -25,13 +25,14 @@ function normalizeCatalogCandidate(doc, type, source, ref, babyUid) {
     ...(Array.isArray(doc.aliases) ? doc.aliases : []),
     ...String(doc.aliasText || '').split(/[/、，,]/).filter(Boolean)
   ])];
+  const tags = Array.isArray(doc.tags) ? doc.tags : [];
   const ingredientNames = (doc.ingredients || []).map(x => x.foodName || x.foodSnapshot && x.foodSnapshot.name || '');
   const name = String(doc.name || '').slice(0, 240);
   const basis = basisFor(doc, type);
   const nutrition = doc.nutritionPerBasis || doc.nutritionPer100g || doc.nutritionPerUnit || {};
   const identity = [type, source, ref.id, ref.memberId || '', doc.brand || '', doc.series || '', doc.stage || '', (doc.recognitionMeta || {}).confirmedIdentity || ''];
   return { id: hash([ref.source, ref.id, ref.offset || 0]), type, source, sourceId: ref.id, groupKey: hash(identity), name,
-    aliases, searchText: searchText([name, ...aliases, doc.brand, doc.series, doc.stage, doc.description, doc.category, doc.categoryLevel1, doc.categoryLevel2, doc.sourceFoodCode, doc.powderCode, doc.notes, ...ingredientNames].filter(Boolean).join(' ')),
+    aliases, searchText: searchText([name, ...aliases, ...tags, doc.brand, doc.series, doc.stage, doc.description, doc.category, doc.categoryLevel1, doc.categoryLevel2, doc.sourceFoodCode, doc.powderCode, doc.notes, ...ingredientNames].filter(Boolean).join(' ')),
     category: doc.category || doc.categoryLevel1 || '', categoryPath: [doc.category, doc.categoryLevel1, doc.categoryLevel2].filter(Boolean).join('/'), brand: doc.brand || '', series: doc.series || '', stage: doc.stage || '', ingredients: ingredientNames,
     ...(type === 'medication' ? { dosage: String(doc.dosage || ''), unit: String(doc.unit || ''), frequency: configuredFrequency(doc),
       frequencyDays: doc.frequencyDays || '', frequencyTimes: doc.frequencyTimes || '',

@@ -1,0 +1,9 @@
+{
+  "name": "systemFoodManager",
+  "version": "1.0.0",
+  "description": "管理员维护公共系统食物库",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~3.0.1"
+  }
+}

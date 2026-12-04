@@ -509,6 +509,7 @@ Page({
       food.name || '',
       food.category || '',
       food.categoryLevel2 || '',
+      Array.isArray(food.tags) ? food.tags.join(' ') : '',
       food.aliasText || ''
     ].join(' ');
     return fuzzyIncludes(searchText, normalizedQuery);

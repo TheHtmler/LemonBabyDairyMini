@@ -18,6 +18,7 @@ const INDEX_FIELDS = {
   categoryLevel1: true,
   categoryLevel2: true,
   status: true,
+  deletedAt: true,
   schemaVersion: true,
   sourceFoodCode: true,
   categoryLevel1Code: true,
@@ -35,6 +36,10 @@ const INDEX_FIELDS = {
   proteinSource: true,
   proteinQuality: true,
   proteinComposition: true,
+  image: true,
+  images: true,
+  tags: true,
+  alias: true,
   aliasText: true
 };
 
@@ -90,6 +95,7 @@ function buildSearchText(food = {}) {
     food.categoryLevel1 || '',
     food.categoryLevel2 || '',
     food.sourceFoodCode || food.origin?.foodCode || '',
+    Array.isArray(food.tags) ? food.tags.join(' ') : '',
     Array.isArray(food.alias) ? food.alias.join(' ') : (food.aliasText || food.alias || '')
   ].join(' '));
 }
@@ -131,6 +137,9 @@ function toIndexItem(food = {}) {
     proteinSource: food.proteinSource || 'natural',
     proteinQuality: food.proteinQuality || '',
     proteinComposition: food.proteinComposition || null,
+    ...(food.image ? { image: food.image } : {}),
+    ...(Array.isArray(food.images) && food.images.length ? { images: food.images } : {}),
+    ...(Array.isArray(food.tags) && food.tags.length ? { tags: food.tags } : {}),
     aliasText: food.aliasText || (Array.isArray(food.alias) ? food.alias.join(' / ') : (food.alias || '')),
     searchText: buildSearchText(food)
   };
@@ -150,7 +159,7 @@ exports.main = async (event = {}) => {
     .get();
 
   const batch = res.data || [];
-  const index = batch.filter(food => food.status !== 'archived').map(toIndexItem);
+  const index = batch.filter(food => (!food.status || food.status === 'active') && !food.deletedAt).map(toIndexItem);
   const endIndex = startIndex + batch.length;
   const nextStart = batch.length < batchSize ? null : endIndex;
 

@@ -9,21 +9,7 @@ const { formatNutritionValue } = require('../../utils/nutritionComparison');
 const { chooseRecognitionImages, uploadFoodImages } = require('../../utils/nutritionRecognition');
 const { resolveCloudTempUrls } = require('../../utils/cloudTempUrlCache');
 const { waitForAppInitialization, getBabyUid, handleError } = require('../../utils/index');
-const DEFAULT_CATEGORY_SUGGESTIONS = [
-  '主食及谷薯',
-  '蔬菜类',
-  '水果类',
-  '肉禽类',
-  '水产类',
-  '乳类及制品',
-  '蛋类',
-  '豆制品',
-  '婴幼儿辅食',
-  '零食',
-  '饮品',
-  '甜品',
-  '油脂及调味品'
-];
+const { DEFAULT_CATEGORY_SUGGESTIONS } = require('../../config/foodCategories');
 const NUTRITION_NUMBER_FIELDS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium'];
 const PREMIUM_PROTEIN_CATEGORY_KEYWORDS = ['肉', '禽', '鱼', '虾', '蟹', '贝', '水产', '蛋', '乳', '奶', '豆'];
 const REGULAR_PROTEIN_CATEGORY_KEYWORDS = ['主食', '谷', '薯', '蔬菜', '水果', '辅食', '零食', '饮品', '甜品'];
@@ -339,7 +325,7 @@ Page({
   },
 
   groupFoodsByCategory(foods = []) {
-    const groups = {};
+    const groups = Object.create(null);
     foods.forEach(food => {
       const category = this.normalizeCategoryValue(food.category);
       if (!groups[category]) {
@@ -364,6 +350,7 @@ Page({
       food.categoryLevel1 || '',
       food.categoryLevel2 || '',
       food.aliasText || '',
+      Array.isArray(food.tags) ? food.tags.join(' ') : '',
       Array.isArray(food.alias) ? food.alias.join(' ') : (food.alias || '')
     ].join(' ');
   },

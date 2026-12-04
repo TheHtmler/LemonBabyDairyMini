@@ -27,7 +27,7 @@ async function scanSource({ db, accessContext, query, source, position = {}, rea
   // 单字可出现在任意被搜索字段中，不会漏掉跨字段拼接的中文关键词。
   const character = String(query.keyword || '').match(/[\u4e00-\u9fff]/);
   if (character && typeof db.RegExp === 'function') {
-    const fields = ['name', 'alias', 'aliasText', 'aliases', 'brand', 'series', 'stage', 'description',
+    const fields = ['name', 'alias', 'aliasText', 'aliases', 'tags', 'brand', 'series', 'stage', 'description',
       'category', 'categoryLevel1', 'categoryLevel2', 'sourceFoodCode', 'powderCode', 'notes',
       'ingredients.foodName', 'ingredients.foodSnapshot.name'];
     const prefix = source === 'privatePowder' ? 'formulaPowders.' : '';

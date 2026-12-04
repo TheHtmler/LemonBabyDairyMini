@@ -158,12 +158,17 @@ async function findExistingSystemFood(payload) {
     }
   }
 
+  const legacyKey = {
+    name: payload.name,
+    category: payload.category,
+    sourceType: 'system',
+    systemFoodCreateFingerprint: _.exists(false)
+  };
   const byLegacyKey = await collection
-    .where({
-      name: payload.name,
-      category: payload.category,
-      sourceType: 'system'
-    })
+    .where(payload.sourceFoodCode ? _.and([
+      legacyKey,
+      _.or([{ sourceFoodCode: '' }, { sourceFoodCode: null }, { sourceFoodCode: _.exists(false) }])
+    ]) : legacyKey)
     .limit(1)
     .get();
   return byLegacyKey.data && byLegacyKey.data.length > 0 ? byLegacyKey.data[0] : null;
@@ -227,7 +232,7 @@ async function cleanupStaleSystemFoods(event = {}, foods = []) {
   let stale = 0;
 
   for (const doc of docs) {
-    if (isUserOwnedFood(doc)) {
+    if (isUserOwnedFood(doc) || doc.systemFoodRevision > 0) {
       continue;
     }
 
@@ -244,8 +249,8 @@ async function cleanupStaleSystemFoods(event = {}, foods = []) {
     stale++;
     logs.push(`stale: ${doc.name || doc._id} (${doc.category || ''})`);
     if (execute === true) {
-      await collection.doc(doc._id).remove();
-      deleted++;
+      const result = await collection.where({ _id: doc._id, systemFoodRevision: _.exists(false) }).remove();
+      deleted += result.stats.removed;
     }
   }
 
@@ -283,6 +288,7 @@ exports.main = async (event = {}) => {
   const batch = foods.slice(startIndex, endIndex);
   let created = 0;
   let updated = 0;
+  let skipped = 0;
   const logs = [];
 
   for (const item of batch) {
@@ -291,6 +297,10 @@ exports.main = async (event = {}) => {
 
     if (existing) {
       const id = existing._id;
+      if (existing.systemFoodRevision > 0) {
+        skipped++;
+        continue;
+      }
       const recognitionMeta = existing.recognitionMeta || payload.recognitionMeta ? {
         ...(existing.recognitionMeta || {}),
         ...(payload.recognitionMeta || {}),
@@ -301,7 +311,8 @@ exports.main = async (event = {}) => {
           .map(field => [field, 'reference'])),
         finalBasis: { ...payload.nutritionBasis, material: 'food' }
       } : null;
-      await collection.doc(id).update({
+      // 重新导入种子时，保留已经由管理员维护的内容和上下架状态。
+      const result = await collection.where({ _id: id, systemFoodRevision: _.exists(false) }).update({
         data: {
           ...payload,
           nutritionPerBasis: _.set(payload.nutritionPerBasis),
@@ -311,8 +322,9 @@ exports.main = async (event = {}) => {
           createdAt: existing.createdAt || db.serverDate()
         }
       });
-      updated++;
-      logs.push(`update: ${payload.name} (${payload.category})`);
+      updated += result.stats.updated;
+      skipped += 1 - result.stats.updated;
+      if (result.stats.updated) logs.push(`update: ${payload.name} (${payload.category})`);
     } else {
       await collection.add({ data: payload });
       created++;
@@ -333,6 +345,7 @@ exports.main = async (event = {}) => {
     hasMore: nextStart !== null,
     created,
     updated,
+    skipped,
     logs: logs.slice(0, logLimit),
     logCount: logs.length
   };
