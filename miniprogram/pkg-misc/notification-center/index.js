@@ -1,7 +1,6 @@
 const { waitForAppInitialization } = require('../../utils/index');
 const feedback = require('../../utils/feedback');
 const releaseNotice = require('../../utils/releaseNotice');
-const { isDeveloperOpenid } = require('../../config/developer');
 
 const MESSAGE_TABS = [
   { id: 'all', label: '全部' },
@@ -20,6 +19,7 @@ Page({
     activeTab: 'all',
     messageTabs: MESSAGE_TABS.map(tab => ({ ...tab, count: 0 })),
     isFeedbackAdmin: false,
+    adminAccessLoading: false,
     adminPendingCount: 0,
     adminStatusFilters: ADMIN_STATUS_FILTERS,
     adminStatusFilter: 'all',
@@ -56,7 +56,6 @@ Page({
 
   onShow() {
     this._visible = true;
-    this.applyMessageState(feedback.getUnreadState(), true);
     this.loadMessages();
   },
 
@@ -74,7 +73,7 @@ Page({
   applyMessageState(state, readOnShow = false) {
     if (!this._alive) return;
     const notice = releaseNotice.getReleaseNoticeState(state.identity);
-    const isFeedbackAdmin = isDeveloperOpenid(state.identity);
+    const isFeedbackAdmin = this._adminAccessConfirmed === true && state.isFeedbackAdmin;
     const identityChanged = this._messageIdentity !== state.identity || this._messageGeneration !== state.generation;
     const latestNoticeId = notice.entries[0]?.id || '';
     const openLatest = !!latestNoticeId && (identityChanged || latestNoticeId !== this.data.latestNoticeId);
@@ -98,10 +97,12 @@ Page({
       messageTabs: tabs.map(tab => ({ ...tab, count: counts[tab.id] })),
       isFeedbackAdmin,
       adminPendingCount: counts['admin-feedback'],
-      activeTab: !isFeedbackAdmin && this.data.activeTab === ADMIN_FEEDBACK_TAB.id ? 'all' : this.data.activeTab,
+      activeTab: !isFeedbackAdmin && !this.data.adminAccessLoading && this.data.activeTab === ADMIN_FEEDBACK_TAB.id
+        ? 'all' : this.data.activeTab,
       ...(resetAdminList ? {
         adminFeedbackItems: [], adminListLoading: false, adminListLoaded: false,
-        adminListError: '', adminStatusFilter: 'all'
+        adminListError: '',
+        ...(identityChanged || !this.data.adminAccessLoading ? { adminStatusFilter: 'all' } : {})
       } : {}),
       feedbackUnreadCount: state.count,
       feedbackKnown: state.known,
@@ -126,11 +127,13 @@ Page({
     if (tab === ADMIN_FEEDBACK_TAB.id) this.retryAdminList();
   },
 
-  async loadMessages({ force = false } = {}) {
+  async loadMessages() {
     const request = ++this._loadSeq;
     const isCurrent = () => this._alive && request === this._loadSeq;
-    this.setData({ noticeLoading: true, feedbackLoading: true, noticeMoreLoading: false,
+    this._adminAccessConfirmed = false;
+    this.setData({ noticeLoading: true, feedbackLoading: true, adminAccessLoading: true, noticeMoreLoading: false,
       noticeError: '', noticeMoreError: '', feedbackError: '', identityError: '' });
+    this.applyMessageState(feedback.getUnreadState(), true);
     try {
       await waitForAppInitialization();
       await feedback.readyIdentity();
@@ -148,25 +151,37 @@ Page({
         }).catch(() => {
           if (isSameSession()) this.setData({ noticeError: '公告暂时无法加载，请重试' });
         }),
-        feedback.refreshUnread({ force: force || this.data.isFeedbackAdmin }).catch(() => {
+        feedback.refreshUnread({ force: true }).then(() => {
+          if (isSameSession()) this._adminAccessConfirmed = true;
+        }).catch(() => {
           if (isSameSession()) this.setData({ feedbackError: '消息数量暂时无法更新，请重试' });
+        }).then(() => {
+          if (!isCurrent()) return;
+          this.setData({ adminAccessLoading: false });
+          this.applyMessageState(feedback.getUnreadState());
+          if (this.data.activeTab === ADMIN_FEEDBACK_TAB.id) return this.loadAdminFeedbacks();
         }),
-        this.data.activeTab === ADMIN_FEEDBACK_TAB.id ? this.loadAdminFeedbacks() : Promise.resolve()
       ]);
     } catch (error) {
       if (isCurrent()) this.setData({ identityError: error.message || '消息加载失败，请重试' });
     } finally {
-      if (isCurrent()) this.setData({ noticeLoading: false, feedbackLoading: false });
+      if (isCurrent()) {
+        this.setData({ noticeLoading: false, feedbackLoading: false });
+        if (this.data.adminAccessLoading) {
+          this.setData({ adminAccessLoading: false });
+          this.applyMessageState(feedback.getUnreadState());
+        }
+      }
     }
   },
 
   retryMessages() {
-    return this.loadMessages({ force: true });
+    return this.loadMessages();
   },
 
   async onPullDownRefresh() {
     try {
-      await this.loadMessages({ force: true });
+      await this.loadMessages();
     } finally {
       wx.stopPullDownRefresh();
     }
@@ -175,13 +190,13 @@ Page({
   async loadAdminFeedbacks() {
     if (!this._alive || !this.data.isFeedbackAdmin) return;
     const session = feedback.getUnreadState();
-    if (!isDeveloperOpenid(session.identity)) return;
+    if (!session.isFeedbackAdmin) return;
     const request = ++this._adminListSeq;
     const isCurrent = () => {
       if (!this._alive || request !== this._adminListSeq) return false;
       const current = feedback.getUnreadState();
       return current.identity === session.identity && current.generation === session.generation
-        && isDeveloperOpenid(current.identity);
+        && current.isFeedbackAdmin;
     };
     this.setData({ adminListLoading: true, adminListError: '' });
     try {
@@ -204,7 +219,7 @@ Page({
 
   retryAdminList() {
     const state = feedback.getUnreadState();
-    if (!isDeveloperOpenid(state.identity) || !this.data.isFeedbackAdmin) return;
+    if (!state.isFeedbackAdmin || !this.data.isFeedbackAdmin) return;
     feedback.refreshUnreadSilently({ force: true });
     return this.loadAdminFeedbacks();
   },
@@ -219,7 +234,7 @@ Page({
 
   openAdminFeedback(event) {
     const state = feedback.getUnreadState();
-    if (!isDeveloperOpenid(state.identity) || !this.data.isFeedbackAdmin) return;
+    if (!state.isFeedbackAdmin || !this.data.isFeedbackAdmin) return;
     const id = event.currentTarget.dataset.id;
     if (this.data.adminFeedbackItems.some(item => item._id === id)) {
       wx.navigateTo({ url: `/pkg-misc/feedback-detail/index?id=${encodeURIComponent(id)}&view=admin` });

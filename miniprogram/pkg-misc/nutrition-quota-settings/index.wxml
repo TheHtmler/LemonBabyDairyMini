@@ -1,5 +1,5 @@
 <view class="quota-settings-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
+  <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="rules">
       <text>设置所有账号的每日识别上限，每个账号分别计数。</text>
       <text>管理员配置优先生效，未配置时使用云函数兜底值。</text>
@@ -31,9 +31,13 @@
       <text>保存后，新的识别请求直接采用新上限。</text>
     </view>
   </view>
-  <view wx:elif="{{loading}}" class="empty-card"><text>正在加载…</text></view>
+  <view wx:elif="{{checkingAccess}}" class="empty-card"><text>正在校验权限…</text></view>
+  <view wx:elif="{{accessError}}" class="empty-card">
+    <text>{{accessError}}</text>
+    <button size="mini" bindtap="checkAccess">重试</button>
+  </view>
   <view wx:else class="empty-card">
-    <text class="section-title">{{errorText || '无权限访问'}}</text>
+    <text class="section-title">无权限访问</text>
     <text class="description">该配置仅管理员可修改。</text>
   </view>
 </view>

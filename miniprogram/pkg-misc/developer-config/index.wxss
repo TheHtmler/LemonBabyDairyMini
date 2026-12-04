@@ -13,32 +13,12 @@
   gap: 20rpx;
 }
 
-.hero-card,
 .config-list,
 .empty-card {
   background: rgba(255, 255, 255, 0.94);
   border-radius: 24rpx;
   border: 2rpx solid rgba(255, 184, 0, 0.12);
   box-shadow: 0 10rpx 24rpx rgba(255, 184, 0, 0.08);
-}
-
-.hero-card {
-  padding: 26rpx 24rpx;
-}
-
-.hero-title {
-  display: block;
-  font-size: 34rpx;
-  font-weight: 800;
-  color: #5f3900;
-}
-
-.hero-subtitle {
-  display: block;
-  margin-top: 10rpx;
-  font-size: 24rpx;
-  line-height: 1.6;
-  color: rgba(95, 57, 0, 0.76);
 }
 
 .config-list {
@@ -105,4 +85,8 @@
   margin-top: 10rpx;
   font-size: 24rpx;
   color: #8a7c60;
+}
+
+.retry-button {
+  margin-top: 20rpx;
 }

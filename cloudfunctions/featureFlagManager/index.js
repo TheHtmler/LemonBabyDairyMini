@@ -3,7 +3,23 @@ const cloud = require('wx-server-sdk');
 const { NUTRITION_QUOTA_KEY, REPORT_QUOTA_KEY, isDailyLimit, readNutritionQuota, readReportQuota } = require('./lib/ai/nutritionQuota');
 const { getModelAdminView, readDocument, saveModelConfig } = require('./lib/ai/modelRegistry');
 const { syncModelQuota } = require('./lib/ai/quotaSync');
+const { hasAdminPermission, isSuperAdmin } = require('./lib/adminAccess');
 const SEARCH_SCAN_KEYS = ['home_search_enabled', 'ai_search_enabled', 'nutrition_scan_enabled'];
+const ACTION_PERMISSIONS = new Map([
+  ['getAiModelConfig', 'ai-model'],
+  ['updateAiModelConfig', 'ai-model'],
+  ['refreshAiModelQuota', 'ai-model'],
+  ['refreshAiModelCatalog', 'ai-model'],
+  ['updateNutritionQuota', 'nutrition-quota'],
+  ['updateReportQuota', 'nutrition-quota'],
+  ['getHomeReleaseNoticeConfig', 'notice'],
+  ['updateHomeReleaseNotice', 'notice'],
+  ['publishHomeReleaseNotice', 'notice'],
+  ['editHomeReleaseNotice', 'notice'],
+  ['deleteHomeReleaseNotice', 'notice'],
+  ['getReportOcrAccessConfig', 'ocr-access'],
+  ['updateReportOcrAccessConfig', 'ocr-access']
+]);
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -16,24 +32,8 @@ const NOTICE_ENTRY_ID = /^home-notice-\d{12}$/;
 const NOTICE_PAGE_SIZE = 20;
 const DEFAULT_MESSAGE = '拍照识别功能调试中，仅对白名单用户开放';
 const DEFAULT_RELEASE_NOTICE_TEXT = '看板已升级：聚焦今日营养达成、喂养进度与用药打卡，明细请到「数据记录」查看。';
-const DEVELOPER_OPENIDS = [
-  'oYCao7fijm22dyl6C-tcYJo_G69A'
-];
-
 function normalizeOpenid(value = '') {
   return String(value || '').trim();
-}
-
-function parseDeveloperOpenids() {
-  const fromEnv = String(process.env.DEVELOPER_OPENIDS || '')
-    .split(',')
-    .map(normalizeOpenid)
-    .filter(Boolean);
-  return Array.from(new Set([...DEVELOPER_OPENIDS, ...fromEnv]));
-}
-
-function isDeveloperOpenid(openid = '') {
-  return parseDeveloperOpenids().includes(normalizeOpenid(openid));
 }
 
 function normalizeOpenids(openids = []) {
@@ -345,7 +345,10 @@ exports.main = async (event = {}) => {
       return { ok: true, notice: await getHomeReleaseNotice(event.cursor) };
     }
 
-    if (!isDeveloperOpenid(OPENID)) {
+    const permission = ACTION_PERMISSIONS.get(action);
+    // 未列入授权菜单的搜索和扫描开关由超级管理员配置。
+    const allowed = permission ? await hasAdminPermission(db, OPENID, permission) : isSuperAdmin(OPENID);
+    if (!allowed) {
       return { ok: false, code: 'NO_PERMISSION', message: '无权限配置实验功能' };
     }
 

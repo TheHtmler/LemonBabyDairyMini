@@ -1,5 +1,5 @@
 <view class="powder-settings-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
+  <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="hero-card">
       <text class="hero-title">系统奶粉库管理</text>
       <text class="hero-subtitle">此处的奶粉会出现在所有用户的「系统奶粉」库中。保存或删除后会自动刷新索引版本，客户端下次进入即同步。</text>
@@ -46,12 +46,17 @@
     </block>
   </view>
 
+  <view wx:elif="{{checkingAccess}}" class="empty-card"><text>正在校验权限…</text></view>
+  <view wx:elif="{{accessError}}" class="empty-card">
+    <text>{{accessError}}</text>
+    <button size="mini" bindtap="checkAccess">重试</button>
+  </view>
   <view wx:else class="empty-card">
     <text class="empty-title">无权限访问</text>
-    <text class="empty-subtitle">该配置仅开发者可见。</text>
+    <text class="empty-subtitle">当前账号未获得该菜单的权限。</text>
   </view>
 
-  <view class="modal" wx:if="{{showEditor}}">
+  <view class="modal" wx:if="{{hasAccess && !checkingAccess && !accessError && showEditor}}">
     <view class="modal-mask" bindtap="hideEditor"></view>
     <view class="modal-content">
       <view class="modal-header">

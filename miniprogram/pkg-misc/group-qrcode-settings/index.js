@@ -1,5 +1,5 @@
-const { waitForAppInitialization, handleError } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { handleError } = require('../../utils/index');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const { resolveGroupQrcodeUrl } = require('../utils/groupQrCode');
 
 function formatDateTime(value) {
@@ -10,9 +10,8 @@ function formatDateTime(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-Page({
+registerAdminPage('group-qrcode', {
   data: {
-    hasAccess: true,
     loading: true,
     saving: false,
     uploading: false,
@@ -22,20 +21,9 @@ Page({
     updatedByText: ''
   },
 
-  async onLoad() {
+  async onAdminShow(firstAccess) {
+    if (!firstAccess) return;
     try {
-      await waitForAppInitialization();
-      const app = getApp();
-      const openid = app.globalData.openid || wx.getStorageSync('openid') || '';
-
-      if (!isDeveloperOpenid(openid)) {
-        this.setData({
-          hasAccess: false,
-          loading: false
-        });
-        return;
-      }
-
       await this.loadConfig();
     } catch (error) {
       this.setData({ loading: false });
@@ -44,7 +32,7 @@ Page({
   },
 
   async callManager(data = {}) {
-    const res = await wx.cloud.callFunction({
+    const res = await this.callAdminCloudFunction({
       name: 'appConfigManager',
       data
     });
@@ -68,7 +56,7 @@ Page({
 
   async applyConfig(config = {}) {
     const fileId = config.fileId || '';
-    const previewUrl = fileId ? await resolveGroupQrcodeUrl(fileId) : '';
+    const previewUrl = fileId ? await this.runAdminRequest(() => resolveGroupQrcodeUrl(fileId)) : '';
     this.setData({
       fileId,
       previewUrl,
@@ -80,11 +68,11 @@ Page({
   async chooseImage() {
     if (this.data.uploading || this.data.saving) return;
     try {
-      const chooseRes = await wx.chooseImage({
+      const chooseRes = await this.runAdminRequest(() => wx.chooseImage({
         count: 1,
         sizeType: ['compressed'],
         sourceType: ['album', 'camera']
-      });
+      }));
       const tempFilePath = chooseRes?.tempFilePaths?.[0];
       if (!tempFilePath) return;
       await this.uploadImage(tempFilePath);
@@ -107,10 +95,10 @@ Page({
       const extMatch = (tempFilePath || '').match(/\.[a-zA-Z0-9]+$/);
       const ext = extMatch ? extMatch[0] : '.jpg';
       const cloudPath = `app_config_images/group_qrcode_${Date.now()}${ext}`;
-      const result = await wx.cloud.uploadFile({
+      const result = await this.runAdminRequest(() => wx.cloud.uploadFile({
         cloudPath,
         filePath: tempFilePath
-      });
+      }));
 
       if (!result?.fileID) {
         throw new Error('图片上传失败');

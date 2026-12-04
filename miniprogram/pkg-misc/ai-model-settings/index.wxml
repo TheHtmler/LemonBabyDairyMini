@@ -1,5 +1,5 @@
 <view class="model-settings-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
+  <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="service-heading">
       <view class="service-copy"><text class="section-title">AI 服务</text><text class="description">搜索、食物识别与千问报告共用开关</text></view>
       <switch class="service-switch" checked="{{enabled}}" color="#c18a20" disabled="{{!ready || busy || loading}}" bindchange="onEnabledChange" aria-label="启用 AI 服务" />
@@ -67,6 +67,10 @@
       <view class="save-area"><text class="save-hint">{{saveHint}}</text><button class="save-button {{!dirty || busy || loading || saveBlocked ? 'is-disabled' : ''}}" bindtap="onSave" loading="{{operation === 'save'}}" disabled="{{!dirty || busy || loading || saveBlocked}}">{{operation === 'save' ? '保存中…' : '保存配置'}}</button></view>
     </block>
   </view>
-  <view wx:elif="{{loading}}" class="empty-state">正在加载…</view>
-  <view wx:else class="empty-state"><text class="section-title">{{errorText || '无权限访问'}}</text><text class="description">该配置仅管理员可查看和修改。</text></view>
+  <view wx:elif="{{checkingAccess}}" class="empty-state"><text>正在校验权限…</text></view>
+  <view wx:elif="{{accessError}}" class="empty-state">
+    <text>{{accessError}}</text>
+    <button size="mini" bindtap="checkAccess">重试</button>
+  </view>
+  <view wx:else class="empty-state"><text class="section-title">无权限访问</text><text class="description">该配置仅管理员可查看和修改。</text></view>
 </view>

@@ -1,10 +1,5 @@
 <view class="developer-config-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
-    <view class="hero-card">
-      <text class="hero-title">配置</text>
-      <text class="hero-subtitle">开发者运营与实验功能入口。选择下方项目进入对应配置页，保存后立即生效。</text>
-    </view>
-
+  <view wx:if="{{configItems.length}}" class="page-shell">
     <view class="config-list">
       <view
         class="config-item"
@@ -22,8 +17,13 @@
     </view>
   </view>
 
-  <view wx:elif="{{!loading}}" class="empty-card">
-    <text class="empty-title">无权限访问</text>
-    <text class="empty-subtitle">该入口仅开发者可见。</text>
+  <view wx:else class="empty-card">
+    <text wx:if="{{loading}}" class="empty-title">正在加载权限…</text>
+    <block wx:elif="{{error}}">
+      <text class="empty-title">权限加载失败</text>
+      <text class="empty-subtitle">{{error}}</text>
+      <button class="retry-button" size="mini" bindtap="loadConfigItems">重试</button>
+    </block>
+    <text wx:else class="empty-title">当前账号没有系统配置权限</text>
   </view>
 </view>

@@ -1,30 +1,11 @@
 const cloud = require('wx-server-sdk');
+const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database();
 const APP_CONFIG_COLLECTION = 'app_config';
 const GROUP_QRCODE_KEY = 'group_qrcode';
-const DEVELOPER_OPENIDS = [
-  'oYCao7fijm22dyl6C-tcYJo_G69A'
-];
-
-function normalizeOpenid(value = '') {
-  return String(value || '').trim();
-}
-
-function parseDeveloperOpenids() {
-  const fromEnv = String(process.env.DEVELOPER_OPENIDS || '')
-    .split(',')
-    .map(normalizeOpenid)
-    .filter(Boolean);
-  return Array.from(new Set([...DEVELOPER_OPENIDS, ...fromEnv]));
-}
-
-function isDeveloperOpenid(openid = '') {
-  return parseDeveloperOpenids().includes(normalizeOpenid(openid));
-}
-
 function normalizeGroupQrcodeConfig(config = {}) {
   return {
     key: GROUP_QRCODE_KEY,
@@ -107,7 +88,7 @@ exports.main = async (event = {}) => {
       };
     }
 
-    if (!isDeveloperOpenid(OPENID)) {
+    if (!await hasAdminPermission(db, OPENID, 'group-qrcode')) {
       return { ok: false, code: 'NO_PERMISSION', message: '无权限配置公共参数' };
     }
 

@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk');
+const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -8,26 +9,6 @@ const META_COLLECTION = 'system_powder_catalog_meta';
 const META_KEY = 'system_powder_index';
 
 const VALID_CATEGORIES = ['regular_formula', 'special_formula', 'energy_supplement'];
-
-const DEVELOPER_OPENIDS = [
-  'oYCao7fijm22dyl6C-tcYJo_G69A'
-];
-
-function normalizeOpenid(value = '') {
-  return String(value || '').trim();
-}
-
-function parseDeveloperOpenids() {
-  const fromEnv = String(process.env.DEVELOPER_OPENIDS || '')
-    .split(',')
-    .map(normalizeOpenid)
-    .filter(Boolean);
-  return Array.from(new Set([...DEVELOPER_OPENIDS, ...fromEnv]));
-}
-
-function isDeveloperOpenid(openid = '') {
-  return parseDeveloperOpenids().includes(normalizeOpenid(openid));
-}
 
 function toNumber(value, fallback = 0) {
   const num = Number(value);
@@ -184,11 +165,10 @@ exports.main = async (event = {}) => {
   if (!OPENID) {
     return { ok: false, code: 'MISSING_OPENID', message: '缺少用户身份' };
   }
-  if (!isDeveloperOpenid(OPENID)) {
-    return { ok: false, code: 'NO_PERMISSION', message: '无权限管理系统奶粉库' };
-  }
-
   try {
+    if (!await hasAdminPermission(db, OPENID, 'system-powder')) {
+      return { ok: false, code: 'NO_PERMISSION', message: '无权限管理系统奶粉库' };
+    }
     if (action === 'list') {
       const items = await listPowders();
       const metaRes = await db.collection(META_COLLECTION).where({ key: META_KEY }).limit(1).get();

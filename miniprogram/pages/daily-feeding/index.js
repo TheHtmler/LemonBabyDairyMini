@@ -27,7 +27,6 @@ const {
 const { formatBabyAgeText } = require('../../utils/babyAgeDisplay');
 const feedback = require('../../utils/feedback');
 const releaseNotice = require('../../utils/releaseNotice');
-const { isDeveloperOpenid } = require('../../config/developer');
 const {
   buildUpcomingReminderCandidates
 } = require('../../utils/upcomingReminderCandidates');
@@ -310,10 +309,13 @@ Page({
 
   async onShow() {
     if (guardNormalPage()) return;
-    const feedbackState = feedback.getUnreadState();
-    this.updateNotificationState(feedbackState);
-    // 管理员重新进入首页时获取最新待办，不沿用个人消息的短期缓存。
-    feedback.refreshUnreadSilently({ force: isDeveloperOpenid(feedbackState.identity) });
+    this._notificationAccessLoading = true;
+    this.updateNotificationState(feedback.getUnreadState());
+    // 返回首页时重新确认反馈权限，确认期间继续显示个人未读数。
+    feedback.refreshUnreadSilently({ force: true }).then(() => {
+      this._notificationAccessLoading = false;
+      this.updateNotificationState(feedback.getUnreadState());
+    });
     const userRole = (app.globalData && app.globalData.userRole) || wx.getStorageSync('user_role');
     this.setData({ app, greetingText: buildGreeting(), isCreator: userRole === 'creator' });
     // 新用户引导：宝宝信息保存后选择“去设置”，会先切到首页并打上标记，
@@ -535,7 +537,7 @@ Page({
     if (!this._notificationAlive) return;
     const notice = releaseNotice.getReleaseNoticeState(state.identity);
     const unreadCount = state.count + notice.unreadCount;
-    const adminPendingCount = isDeveloperOpenid(state.identity) ? state.adminPendingCount : 0;
+    const adminPendingCount = !this._notificationAccessLoading && state.isFeedbackAdmin ? state.adminPendingCount : 0;
     const count = unreadCount + adminPendingCount;
     this.setData({
       notificationUnreadCount: count,

@@ -32,6 +32,7 @@ function conversationEntries(entries, item, adminView) {
 
 Page({
   data: {
+    adminView: false,
     loading: true,
     errorText: '',
     item: null,
@@ -66,6 +67,7 @@ Page({
     this._historySeq = 0;
     this._id = options.id || '';
     this._view = options.view === 'admin' ? 'admin' : 'mine';
+    this.setData({ adminView: this._view === 'admin' });
     await this.initializeDetail();
   },
 
@@ -199,11 +201,27 @@ Page({
       this.updateLeaveAlert();
     } catch (error) {
       if (this._alive && request === this._loadSeq && error.code !== 'STALE_SESSION') {
+        if (this.handleAdminAccessDenied(error)) return;
         const unavailable = ['NOT_FOUND', 'FORBIDDEN'].includes(error.code);
         this.setData({ loading: false, errorText: error.message,
           ...(unavailable ? { item: null, entries: [], canReply: false } : {}) });
       }
     }
+  },
+
+  handleAdminAccessDenied(error) {
+    if (this._view !== 'admin' || error.code !== 'FORBIDDEN') return false;
+    this._loadSeq += 1;
+    this._historySeq += 1;
+    this._pendingAppend = null;
+    this._submissionUncertain = false;
+    this.setData({
+      item: null, entries: [], canReply: false, nextCursor: null, draft: '', quote: null, dirty: false,
+      conflict: false, retryMode: '', loading: false, historyLoading: false, showMetadata: false,
+      errorText: error.message || '当前账号无权查看此反馈'
+    });
+    this.updateLeaveAlert();
+    return true;
   },
 
   retryLoad() {
@@ -293,6 +311,7 @@ Page({
       wx.showToast({ title: status === 'processed' ? '已标记处理' : '已恢复待处理', icon: 'success' });
     } catch (error) {
       if (!this._alive || error.code === 'STALE_SESSION') return;
+      if (this.handleAdminAccessDenied(error)) return;
       // 回包超时也可能已经写入，刷新成功前禁止依据旧状态继续操作。
       reload = true;
       this._pendingAppend = null;
@@ -335,6 +354,7 @@ Page({
       });
     } catch (error) {
       if (this._alive && request === this._historySeq && error.code !== 'STALE_SESSION') {
+        if (this.handleAdminAccessDenied(error)) return;
         this.setData({ historyError: error.message || '更早记录加载失败，请重试' });
       }
     } finally {
@@ -418,6 +438,7 @@ Page({
       wx.showToast({ title: mode === 'process' ? '已回复并处理' : '已发送', icon: 'success' });
     } catch (error) {
       if (this._alive && error.code !== 'STALE_SESSION') {
+        if (this.handleAdminAccessDenied(error)) return;
         this._submissionUncertain = !['INVALID_ARGUMENT', 'CONFLICT', 'CONTENT_REJECTED', 'SECURITY_CHECK_FAILED',
           'RATE_LIMITED', 'NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'].includes(error.code);
         if (error.code === 'CONFLICT') this._pendingAppend = null;

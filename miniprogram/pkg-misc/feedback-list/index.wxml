@@ -1,5 +1,5 @@
 <view class="feedback-list-page">
-  <view wx:if="{{hasAccess}}" class="page-shell">
+  <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="hero-card">
       <view>
         <text class="hero-title">反馈列表</text>
@@ -125,8 +125,12 @@
     <view wx:if="{{loading}}" class="loading-tip">正在加载反馈列表...</view>
   </view>
 
+  <view wx:elif="{{checkingAccess}}" class="empty-card no-access"><text>正在校验权限…</text></view>
+  <view wx:elif="{{accessError}}" class="empty-card no-access">
+    <text>{{accessError}}</text>
+    <button size="mini" bindtap="checkAccess">重试</button>
+  </view>
   <view wx:else class="empty-card no-access">
     <text class="empty-title">当前账号无权查看反馈列表</text>
-    <text class="empty-subtitle">请使用已配置的开发者账号进入。</text>
   </view>
 </view>

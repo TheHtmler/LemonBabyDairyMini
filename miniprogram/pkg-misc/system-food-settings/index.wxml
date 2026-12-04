@@ -1,4 +1,4 @@
-<page-meta page-style="{{editor ? 'overflow: hidden;' : ''}}" />
+<page-meta page-style="{{hasAccess && !checkingAccess && !accessError && editor ? 'overflow: hidden;' : ''}}" />
 
 <view class="food-settings-page">
   <view class="panel state" wx:if="{{checkingAccess}}">正在校验权限…</view>

@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const fs = require('fs');
 const path = require('path');
+const { isSuperAdmin } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -147,6 +148,9 @@ async function cleanupStalePowders(catalog, event = {}) {
 }
 
 exports.main = async (event = {}) => {
+  if (!isSuperAdmin(cloud.getWXContext().OPENID)) {
+    return { ok: false, code: 'NO_PERMISSION', message: '只有系统超级管理员可以迁移系统奶粉库' };
+  }
   const catalog = loadCatalog();
 
   if (event.action === 'refreshMeta') {

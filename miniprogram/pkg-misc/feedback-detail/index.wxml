@@ -1,16 +1,16 @@
 <view class="detail-page {{keyboardHeight > 0 ? 'keyboard-open' : ''}}" style="padding-bottom: {{keyboardHeight}}px;">
-  <view wx:if="{{!item && loading}}" class="page-state">
+  <view wx:if="{{(!item || adminView) && loading}}" class="page-state">
     <view class="brand-mark">柠</view>
     <text class="state-title">正在打开反馈…</text>
     <text class="state-description">每一次建议，都让小程序变好一点</text>
   </view>
-  <view wx:if="{{!item && errorText}}" class="page-state">
+  <view wx:if="{{(!item || adminView) && errorText}}" class="page-state">
     <text class="state-title">暂时无法查看</text>
     <text class="state-description">{{errorText}}</text>
     <button class="primary-button state-button" bindtap="retryLoad">重新加载</button>
     <button class="text-button" bindtap="backToList">返回反馈列表</button>
   </view>
-  <block wx:if="{{item}}">
+  <block wx:if="{{item && (!adminView || (!loading && !errorText))}}">
     <view class="conversation-header">
       <view class="thread-toolbar">
         <view class="thread-heading">
@@ -28,7 +28,7 @@
           <button class="text-button toolbar-button" disabled="{{saving || loading || statusSaving}}" loading="{{loading}}" bindtap="retryLoad">刷新</button>
         </view>
       </view>
-      <text wx:if="{{!canReply}}" class="privacy-caption">仅你与开发者可见</text>
+      <text wx:if="{{!canReply}}" class="privacy-caption">仅你与有反馈权限的管理员可见</text>
       <view wx:if="{{canReply && showMetadata}}" class="admin-meta">
         <text wx:if="{{item.userNickname}}">昵称：{{item.userNickname}}</text>
         <text wx:if="{{item.babyName}}">宝宝：{{item.babyName}}</text>
@@ -64,12 +64,12 @@
           <view class="message-row {{entry.fromMe ? 'from-me' : ''}}">
             <view class="message-main">
               <view wx:if="{{entry.showAuthor || (entry.isLatestReply && item.hasUnreadReply && !canReply)}}" class="message-author">
-                <text>{{entry.role === 'admin' ? '开发者' : '用户'}}</text>
+                <text>{{entry.role === 'admin' ? '管理员' : '用户'}}</text>
                 <text wx:if="{{entry.isLatestReply && item.hasUnreadReply && !canReply}}" class="new-label">新回复</text>
               </view>
               <view class="message-bubble">
                 <view wx:if="{{entry.replyTo}}" class="entry-quote">
-                  <text class="quote-label">引用{{entry.replyTo.role === 'admin' ? '开发者回复' : '用户补充'}}</text>
+                  <text class="quote-label">引用{{entry.replyTo.role === 'admin' ? '管理员回复' : '用户补充'}}</text>
                   <text class="quote-content">{{entry.replyTo.content}}</text>
                 </view>
                 <text class="body-text {{entry.isLatestReply ? 'latest-reply' : ''}}" selectable>{{entry.content}}</text>
@@ -80,7 +80,7 @@
         </view>
         <view wx:if="{{!entries.length && !loading}}" class="received-note">
           <text class="received-title">{{canReply ? '等待你的第一条回复' : '反馈已送达，感谢你的认真建议'}}</text>
-          <text>{{canReply ? '在下方填写处理说明，或确认更多细节。' : '开发者回复后会有新回复提示，你也可以先补充细节。'}}</text>
+          <text>{{canReply ? '在下方填写处理说明，或确认更多细节。' : '管理员回复后会有新回复提示，你也可以先补充细节。'}}</text>
         </view>
         <button wx:if="{{hasNewerReply}}" class="text-button notice-button" disabled="{{saving || loading}}" bindtap="retryLoad">有新回复，点击刷新</button>
         <button wx:if="{{readError}}" class="text-button notice-button" bindtap="retryRead">{{readError}}</button>
@@ -90,7 +90,7 @@
     <view id="follow-up-editor" class="composer">
       <view wx:if="{{quote}}" class="composer-quote">
         <view class="composer-quote-copy">
-          <text class="quote-label">回复开发者</text>
+          <text class="quote-label">回复管理员</text>
           <text class="quote-content">{{quote.content}}</text>
         </view>
         <button class="text-button cancel-quote" disabled="{{saving}}" bindtap="cancelQuote" aria-label="取消引用">取消</button>

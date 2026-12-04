@@ -1,6 +1,7 @@
 const cloud = require('wx-server-sdk');
 const fs = require('fs');
 const path = require('path');
+const { isSuperAdmin } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -276,6 +277,9 @@ async function cleanupStaleSystemFoods(event = {}, foods = []) {
 }
 
 exports.main = async (event = {}) => {
+  if (!isSuperAdmin(cloud.getWXContext().OPENID)) {
+    return { ok: false, code: 'NO_PERMISSION', message: '只有系统超级管理员可以迁移系统食物库' };
+  }
   const foods = loadFoods();
   if (event.action === 'cleanupStale') {
     return cleanupStaleSystemFoods(event, foods);

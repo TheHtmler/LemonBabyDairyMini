@@ -1,5 +1,4 @@
-const { waitForAppInitialization } = require('../../utils/index');
-const { isDeveloperOpenid } = require('../../config/developer');
+const { registerAdminPage } = require('../../utils/adminPageAccess');
 const { getSystemFoodIndex, markSystemFoodIndexStale } = require('../../utils/systemFoodIndex');
 const { DEFAULT_CATEGORY_SUGGESTIONS } = require('../../config/foodCategories');
 const { chooseRecognitionImages, uploadFoodImages } = require('../../utils/nutritionRecognition');
@@ -163,11 +162,8 @@ function confirmDialog(title, content, confirmText) {
   });
 }
 
-Page({
+registerAdminPage('system-food', {
   data: {
-    checkingAccess: true,
-    hasAccess: false,
-    accessError: '',
     searchInput: '',
     keyword: '',
     items: [],
@@ -188,32 +184,23 @@ Page({
     nutrientFields: NUTRIENT_FIELDS
   },
 
-  onLoad() {
-    this.checkAccess();
+  onAdminShow(firstAccess) {
+    if (firstAccess) return this.loadList();
+  },
+
+  onAdminAccessRevoked() {
+    this.listRequest = (this.listRequest || 0) + 1;
+    this.categoriesLoaded = false;
+    this.uploadedFoodImages = null;
   },
 
   onUnload() {
     this.closed = true;
   },
 
-  async checkAccess() {
-    this.setData({ checkingAccess: true, accessError: '' });
-    try {
-      await waitForAppInitialization();
-      if (this.closed) return;
-      const openid = getApp().globalData.openid || wx.getStorageSync('openid') || '';
-      const hasAccess = isDeveloperOpenid(openid);
-      this.setData({ hasAccess, checkingAccess: false });
-      if (hasAccess) await this.loadList();
-    } catch (error) {
-      if (!this.closed) this.setData({ checkingAccess: false, accessError: error.message || '校验权限失败' });
-    }
-  },
-
   async callManager(data) {
-    const { result } = await wx.cloud.callFunction({ name: 'systemFoodManager', data });
+    const { result } = await this.callAdminCloudFunction({ name: 'systemFoodManager', data });
     if (result?.ok) return result;
-    if (result?.code === 'NO_PERMISSION' && !this.closed) this.setData({ hasAccess: false, editor: null });
     const error = new Error(result?.message || '系统食物库操作失败，请重试');
     error.code = result?.code;
     throw error;

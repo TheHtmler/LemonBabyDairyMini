@@ -28,6 +28,7 @@
       <text>{{identityError}}</text>
       <button class="retry-button" bindtap="retryMessages">重新加载</button>
     </view>
+    <view wx:if="{{adminAccessLoading && activeTab === 'admin-feedback'}}" class="message-state">正在加载反馈列表…</view>
 
     <view class="message-list" wx:if="{{activeTab !== 'admin-feedback'}}">
       <block wx:if="{{activeTab === 'all' || activeTab === 'notice'}}">

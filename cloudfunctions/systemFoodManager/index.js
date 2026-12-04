@@ -1,6 +1,7 @@
 const { createHash, randomBytes } = require('crypto');
 const cloud = require('wx-server-sdk');
 const { invalidInput, readText, toItem, normalizeDraft, buildFoodPatch } = require('./food');
+const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
@@ -12,13 +13,7 @@ const META_COLLECTION = 'system_food_catalog_meta';
 const META_KEY = 'system_food_index';
 const PAGE_SIZE = 30;
 const CATEGORY_PAGE_SIZE = 100;
-const DEVELOPER_OPENIDS = ['oYCao7fijm22dyl6C-tcYJo_G69A'];
 const MAP_FIELDS = ['nutritionBasis', 'nutritionPerBasis', 'nutrientStates', 'missingNutrition', 'recognitionMeta'];
-
-function isDeveloper(openid) {
-  const configured = (process.env.DEVELOPER_OPENIDS || '').split(',').map(value => value.trim());
-  return [...DEVELOPER_OPENIDS, ...configured].includes(openid);
-}
 
 function canManage(food) {
   return food?.sourceType === 'system' && food.ownerType !== 'baby' && food.isSystem !== false &&
@@ -291,9 +286,11 @@ function setStatus(event, openid) {
 
 exports.main = async (event = {}) => {
   const { OPENID, ENV } = cloud.getWXContext();
-  if (!OPENID || !isDeveloper(OPENID)) return { ok: false, code: 'NO_PERMISSION', message: '无权限管理系统食物库' };
   const env = ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE;
   try {
+    if (!OPENID || !await hasAdminPermission(db, OPENID, 'system-food')) {
+      return { ok: false, code: 'NO_PERMISSION', message: '无权限管理系统食物库' };
+    }
     switch (event?.action) {
       case 'list': return { ok: true, ...await listFoods(event) };
       case 'listCategories': return { ok: true, ...await listCategories() };
