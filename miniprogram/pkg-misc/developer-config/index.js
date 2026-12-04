@@ -37,6 +37,12 @@ const CONFIG_ITEMS = [
     name: '系统奶粉库管理',
     description: '新增、编辑或下架所有用户可见的系统奶粉',
     path: '/pkg-misc/system-powder-settings/index'
+  },
+  {
+    id: 'system-food',
+    name: '系统食物库管理',
+    description: '新增、编辑、下架或恢复所有用户可见的系统食物',
+    path: '/pkg-misc/system-food-settings/index'
   }
 ];
 

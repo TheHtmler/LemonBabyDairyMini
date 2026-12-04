@@ -1,4 +1,5 @@
 @import "../../styles/form-picker.wxss";
+@import "../../styles/food-category-picker.wxss";
 @import "../../styles/nutrition-tags.wxss";
 @import "../../styles/protein-quality-tag.wxss";
 
@@ -711,35 +712,6 @@
   color: #b9b0a1;
 }
 
-.category-picker-row {
-  display: flex;
-  gap: 16rpx;
-  align-items: center;
-}
-
-.category-picker {
-  flex: 1;
-  min-width: 0;
-}
-
-.category-picker-display {
-  justify-content: space-between;
-}
-
-.category-add-trigger {
-  flex-shrink: 0;
-  min-width: 112rpx;
-  height: 80rpx;
-  padding: 0 20rpx;
-  border-radius: 16rpx;
-  background: rgba(255, 184, 0, 0.12);
-  color: #8a6f3a;
-  font-size: 24rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .image-field-row {
   display: flex;
   gap: 16rpx;
@@ -829,36 +801,6 @@
   border-radius: 999rpx;
   font-size: 22rpx;
   color: #8a6f3a;
-}
-
-.custom-category-row {
-  display: flex;
-  gap: 16rpx;
-}
-
-
-.custom-category-input {
-  flex: 1;
-  height: 72rpx;
-  padding: 0 24rpx;
-  border-radius: 16rpx;
-  background: #ffffff;
-  border: 1px solid rgba(255, 184, 0, 0.12);
-  font-size: 26rpx;
-  color: #333333;
-  box-sizing: border-box;
-}
-
-.custom-category-button {
-  min-width: 140rpx;
-  height: 72rpx;
-  border-radius: 16rpx;
-  background: linear-gradient(135deg, #ffb800, #ff9b00);
-  color: #ffffff;
-  font-size: 26rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .modal-footer {

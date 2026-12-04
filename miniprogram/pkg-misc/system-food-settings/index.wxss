@@ -1,0 +1,433 @@
+@import "../../styles/form-picker.wxss";
+@import "../../styles/food-category-picker.wxss";
+
+.food-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 24rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #fff7dc 0%, #fff2c8 100%);
+  color: #2c1d09;
+}
+
+.panel {
+  border: 2rpx solid rgba(255, 184, 0, 0.14);
+  border-radius: 24rpx;
+  background: #fffdf5;
+}
+
+.tools,
+.state,
+.panel.error {
+  padding: 24rpx;
+}
+
+.hint,
+.food-meta,
+.state {
+  color: #705b37;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.hint {
+  display: block;
+}
+
+.search-row,
+.tool-actions,
+.row-actions,
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.search-row,
+.tool-actions,
+.row-actions {
+  margin-top: 16rpx;
+}
+
+.tool-actions,
+.row-actions {
+  justify-content: flex-end;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 68rpx;
+  margin: 0;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  background: #f8eed4;
+  color: #644500;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.button.primary {
+  background: #ffd577;
+  color: #2c1d09;
+}
+
+.button.danger {
+  background: #fcece8;
+  color: #a13227;
+}
+
+.button[disabled] {
+  opacity: 0.56;
+}
+
+.add-button {
+  margin-left: auto;
+}
+
+.more-button {
+  min-height: 76rpx;
+  background: #fffdf5;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  text-align: center;
+}
+
+.food-row {
+  padding: 22rpx 24rpx;
+}
+
+.food-row + .food-row {
+  border-top: 2rpx solid #f4ead1;
+}
+
+.food-heading,
+.food-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6rpx 16rpx;
+}
+
+.food-meta {
+  margin-top: 8rpx;
+  overflow-wrap: anywhere;
+}
+
+.food-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.food-status {
+  color: #a13227;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6rpx 14rpx;
+  border-radius: 18rpx;
+  background: #f8eed4;
+  color: #644500;
+  font-size: 22rpx;
+  overflow-wrap: anywhere;
+}
+
+.tag-editor {
+  margin-bottom: 14rpx;
+}
+
+.form-row.tag-entry {
+  margin-bottom: 0;
+}
+
+.tag-entry .label {
+  white-space: nowrap;
+}
+
+.tag-entry .tag-add,
+.energy-convert-row .energy-convert-button {
+  flex: 0 0 96rpx;
+  width: 96rpx;
+  min-height: 76rpx;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.tag-remove {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 10rpx;
+  color: inherit;
+  background: transparent;
+  font-size: 26rpx;
+  line-height: 1.4;
+}
+
+.tag-remove::after,
+.photo-button::after,
+.photo-add::after {
+  border: 0;
+}
+
+.editor-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(44, 29, 9, 0.45);
+}
+
+.editor-sheet {
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 32rpx 32rpx 0 0;
+  background: #fffdf5;
+}
+
+.editor-heading {
+  padding: 26rpx 28rpx 16rpx;
+}
+
+.editor-title {
+  display: block;
+  color: #5f3900;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.editor-body {
+  flex: 1;
+  min-height: 0;
+  max-height: 62vh;
+  box-sizing: border-box;
+  padding: 0 28rpx;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+
+.label {
+  flex: 0 0 220rpx;
+  color: #5f3900;
+  font-size: 25rpx;
+  line-height: 1.35;
+}
+
+.field,
+.form-row picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.field {
+  height: 76rpx;
+  box-sizing: border-box;
+  padding: 0 16rpx;
+  border: 2rpx solid #ead7ac;
+  border-radius: 14rpx;
+  background: #fffaf0;
+  color: #2c1d09;
+  font-size: 26rpx;
+}
+
+.picker-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6rpx;
+}
+
+.form-row .unit-picker {
+  flex: 0 0 188rpx;
+}
+
+.food-category-row,
+.energy-row {
+  align-items: flex-start;
+}
+
+.food-category-row .label,
+.energy-row .label {
+  padding-top: 20rpx;
+}
+
+.food-category-control,
+.energy-control {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.food-category-control .category-add-trigger {
+  min-width: 96rpx;
+  height: 76rpx;
+  box-sizing: border-box;
+}
+
+.food-category-control .custom-category-button {
+  min-width: 96rpx;
+  flex: none;
+}
+
+.food-category-control .custom-category-input {
+  min-width: 0;
+}
+
+.category-placeholder {
+  color: #8c7d69;
+}
+
+.nutrient-heading {
+  margin: 24rpx 0 14rpx;
+}
+
+.energy-control > .field {
+  flex: none;
+  width: 100%;
+}
+
+.energy-convert-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.energy-convert-row .energy-convert-button {
+  background: #e5edff;
+  color: #315cab;
+}
+
+.form-title {
+  color: #5f3900;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.photo-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 24rpx 0 14rpx;
+}
+
+.photo-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 14rpx;
+  margin-bottom: 20rpx;
+}
+
+.photo {
+  min-width: 0;
+  overflow: hidden;
+  border: 2rpx solid #ead7ac;
+  border-radius: 18rpx;
+}
+
+.photo-preview,
+.photo-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 152rpx;
+  background: #f8eed4;
+  color: #644500;
+  font-size: 24rpx;
+}
+
+.photo-preview image {
+  width: 100%;
+  height: 100%;
+}
+
+.photo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  padding: 4rpx;
+}
+
+.photo-button,
+.cover-label {
+  margin: 0;
+  padding: 8rpx 4rpx;
+  color: #644500;
+  background: transparent;
+  font-size: 21rpx;
+  line-height: 1.4;
+}
+
+.cover-label {
+  font-weight: 700;
+}
+
+.photo-add {
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 2rpx dashed #c7a764;
+  border-radius: 18rpx;
+  line-height: 1.4;
+}
+
+.photo-plus {
+  font-size: 34rpx;
+}
+
+.editor-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 16rpx 28rpx calc(16rpx + env(safe-area-inset-bottom));
+  border-top: 2rpx solid #f4ead1;
+}
+
+.editor-actions .button {
+  flex: 1;
+  min-height: 76rpx;
+}
+
+.error {
+  color: #a13227;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
