@@ -57,11 +57,31 @@ function foodDedupKey(food = {}) {
   return `name:${String(food.name || '').trim()}|${String(food.category || '').trim()}`;
 }
 
-function isPrivateImage(fileID) {
+function imageStorageKey(fileID) {
+  if (typeof fileID !== 'string') return '';
+  const match = /^cloud:\/\/([a-z0-9-]+)(?:\.([a-z0-9-]+))?\/([A-Za-z0-9_./-]{1,900})$/.exec(fileID.trim());
+  if (!match) return '';
+  const [, env, bucket, path] = match;
+  const currentEnv = getAppSafe()?.globalData?.cloudEnvId;
+  if ((currentEnv && env !== currentEnv) || (bucket && !new RegExp(`^[0-9]+-${env}-[0-9]+$`).test(bucket))) return '';
+  return path.split('/').some(segment => !segment || segment === '.' || segment === '..') ? '' : path;
+}
+
+const IMAGE_EXTENSION = /\.(?:jpe?g|png|webp|gif|bmp|heic|heif)$/i;
+const PUBLIC_IMAGE_PATH = /^(?:food_images\/system_food_|food-illustrations\/(?:[a-z0-9_-]+\/)?|recipe_wall_covers\/)[a-z0-9_.-]+$/i;
+
+function isPublicImage(fileID) {
   if (typeof fileID !== 'string') return false;
-  const path = fileID.trim().replace(/^cloud:\/\/[^/]+\//i, '');
-  return /^(?:creator-media|recipe_covers)\//i.test(path) ||
-    (/^food_images\//i.test(path) && !/^food_images\/system_food_/i.test(path));
+  const path = imageStorageKey(fileID);
+  return /^\/?images\/food-illustrations\/[a-z0-9_-]+\.jpg$/i.test(fileID.trim()) ||
+    (IMAGE_EXTENSION.test(path) && PUBLIC_IMAGE_PATH.test(path));
+}
+
+function isTargetImage(fileID, targetBabyUid, kind) {
+  const [directory, babyUid, actorOrType, filename, ...nested] = imageStorageKey(fileID).split('/');
+  if (babyUid !== targetBabyUid || nested.length || !IMAGE_EXTENSION.test(filename || '')) return false;
+  return kind === 'food' ? directory === 'creator-media' && actorOrType === 'food' && /^[a-f0-9]{32}\.[a-z]+$/i.test(filename) :
+    directory === 'recipe_covers' && /^[A-Za-z0-9_-]{1,128}$/.test(actorOrType);
 }
 
 function foodImages(food = {}) {
@@ -89,12 +109,19 @@ async function importFoods(db, sourceBabyUid, targetBabyUid, strategy = 'skip') 
     const key = foodDedupKey(food);
     const existing = targetByKey.get(key);
     const { _id, _openid, createdAt, updatedAt, ...fields } = food;
-    const sourceImages = foodImages(food);
-    const publicImages = sourceImages.filter(image => !isPrivateImage(image));
-    // 来源无可复制照片时保留目标自己的照片，并去除过去可能误复制的同一引用。
-    fields.images = publicImages.length ? publicImages : foodImages(existing).filter(image => !sourceImages.includes(image));
+    const publicImages = foodImages(food).filter(isPublicImage);
+    // 用目标宝宝自己的路径确认归属，旧业务记录与来源当前的引用均不能证明归属。
+    fields.images = publicImages.length ? publicImages : foodImages(existing)
+      .filter(image => isPublicImage(image) || isTargetImage(image, targetBabyUid, 'food'));
     const preferredCover = String((publicImages.length ? food.image : existing?.image) || '').trim();
     fields.image = fields.images.includes(preferredCover) ? preferredCover : fields.images[0] || '';
+    const previousImages = Array.isArray(existing?.images) ? existing.images : [existing?.image];
+    const previousMediaIds = Array.isArray(existing?.imageMediaIds) ? existing.imageMediaIds : [];
+    const retainedMediaId = image => previousMediaIds[previousImages.indexOf(image)] ||
+      (image && image === existing?.image ? existing.imageMediaId || '' : '');
+    // H5 资产 ID 只随目标已保留的文件引用继承，避免带入来源宝宝的绑定。
+    fields.imageMediaIds = fields.images.map(retainedMediaId);
+    fields.imageMediaId = retainedMediaId(fields.image);
     if (existing) {
       if (food._id && existing._id) idMap.set(food._id, existing._id);
       if (strategy === 'overwrite') {
@@ -168,8 +195,9 @@ async function importRecipes(db, sourceBabyUid, targetBabyUid, foodIdMap, strate
     });
     const existing = targetByName.get(name);
     const cover = recipe.coverImageFileId;
-    const coverImageFileId = cover && !isPrivateImage(cover) ? cover :
-      (existing?.coverImageFileId !== cover ? existing?.coverImageFileId || '' : '');
+    const existingCover = existing?.coverImageFileId;
+    const coverImageFileId = isPublicImage(cover) ? cover :
+      (isPublicImage(existingCover) || isTargetImage(existingCover, targetBabyUid, 'recipe') ? existingCover : '');
     if (existing) {
       if (strategy === 'overwrite') {
         try {

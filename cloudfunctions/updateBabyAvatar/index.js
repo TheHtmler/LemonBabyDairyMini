@@ -68,7 +68,7 @@ exports.main = async (event = {}, context) => {
   await Promise.all([
     bumpBabyMediaRevisionBestEffort(db, babyUid),
     (scopedAvatar || legacyAvatar) && registerMediaAssetBestEffort(db, {
-      fileID: avatarFileId, env, bizType: 'baby_avatar', scope: 'family', babyUid
+      cloud, fileID: avatarFileId, env, bizType: 'baby_avatar', babyUid, ownerAccountId: OPENID
     })
   ]);
   return { ok: true };

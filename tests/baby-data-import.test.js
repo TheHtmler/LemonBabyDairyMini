@@ -615,3 +615,53 @@ test('跨宝宝导入过滤旧私图、新私图和食谱私有封面，保留�
     assert.deepEqual(sourceFood.images, [current, previous]);
   } finally { mock.restore(); }
 });
+
+test('覆盖导入清理来源已换掉的私图和封面，并保留能确认归属目标宝宝的图片', async () => {
+  const sourceFood = 'cloud://env/creator-media/source/food/0123456789abcdef0123456789abcdef.jpg';
+  const formerSourceFood = 'cloud://env/creator-media/source/food/1123456789abcdef0123456789abcdef.jpg';
+  const targetFood = 'cloud://env/creator-media/target/food/2123456789abcdef0123456789abcdef.png';
+  const legacyFood = 'cloud://env/food_images/nutrition_1_untagged.jpg';
+  const unrecognizedPath = 'cloud://env/food_images/system_food_untagged/private.jpg';
+  const foreignUrl = 'https://example.test/private.jpg?token=signed';
+  const sourceCover = 'cloud://env/recipe_covers/source/owner/current.jpg';
+  const formerSourceCover = 'cloud://env/recipe_covers/source/owner/old.jpg';
+  const targetCover = 'cloud://env/recipe_covers/target/owner/current.jpg';
+  const recipeFields = { status: 'active', ingredients: [{ foodId: 'source-food', foodName: '蛋黄泥',
+    unit: 'g', foodSnapshot: { name: '蛋黄泥' } }], yieldWeightG: 100 };
+  const mock = installWxMock({
+    food_catalog: [
+      { ...SOURCE_FOODS[0], _id: 'source-food', babyUid: 'source', image: sourceFood, images: [sourceFood],
+        imageMediaIds: ['a'.repeat(32)], imageMediaId: 'a'.repeat(32), illustrationKey: 'apple' },
+      { ...SOURCE_FOODS[0], _id: 'target-food', babyUid: 'target', image: formerSourceFood,
+        images: [formerSourceFood, targetFood, legacyFood, foreignUrl, unrecognizedPath], imageMediaIds: ['b'.repeat(32), 'c'.repeat(32)],
+        imageMediaId: 'b'.repeat(32) }
+    ],
+    recipe_catalog: [
+      { ...recipeFields, _id: 'source-recipe', babyUid: 'source', name: '曾误导入封面', coverImageFileId: sourceCover },
+      { ...recipeFields, _id: 'target-recipe', babyUid: 'target', name: '曾误导入封面', coverImageFileId: formerSourceCover,
+        coverMediaId: 'd'.repeat(32) },
+      { ...recipeFields, _id: 'source-owned', babyUid: 'source', name: '已有正确封面', coverImageFileId: sourceCover },
+      { ...recipeFields, _id: 'target-owned', babyUid: 'target', name: '已有正确封面', coverImageFileId: targetCover,
+        coverMediaId: 'e'.repeat(32) }
+    ]
+  });
+  try {
+    const { importBabyData } = loadImportModule(mock);
+    const summary = await importBabyData('source', 'target', { foods: true, recipes: true, categories: false, powders: false },
+      { conflictStrategy: 'overwrite' });
+    assert.equal(summary.foods.updated, 1);
+    assert.equal(summary.recipes.updated, 2);
+    const food = mock.stores.food_catalog.find(row => row._id === 'target-food');
+    assert.equal(food.image, targetFood);
+    assert.deepEqual(food.images, [targetFood]);
+    assert.equal(food.illustrationKey, 'apple');
+    assert.equal(food.imageMediaId, 'c'.repeat(32));
+    assert.deepEqual(food.imageMediaIds, ['c'.repeat(32)]);
+    const removedCover = mock.stores.recipe_catalog.find(row => row._id === 'target-recipe');
+    assert.equal(removedCover.coverImageFileId, '');
+    assert.equal(removedCover.coverMediaId, '');
+    const keptCover = mock.stores.recipe_catalog.find(row => row._id === 'target-owned');
+    assert.equal(keptCover.coverImageFileId, targetCover);
+    assert.equal(keptCover.coverMediaId, 'e'.repeat(32));
+  } finally { mock.restore(); }
+});

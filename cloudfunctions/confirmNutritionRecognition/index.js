@@ -9,7 +9,7 @@ const { searchText } = require('./lib/core/reference');
 const { findDuplicates } = require('./lib/core/duplicates');
 const { requestHash, beginConfirmation, markConfirmationFailed, getConfirmationStatus } = require('./confirmationRepository');
 
-function createConfirmationHandler({ db, context, env, mediaDb = db, now = Date.now }) {
+function createConfirmationHandler({ cloud, db, context, env, mediaDb = db, now = Date.now }) {
   return async (event = {}) => {
     let claimed;
     let foodMedia;
@@ -23,7 +23,8 @@ function createConfirmationHandler({ db, context, env, mediaDb = db, now = Date.
         }
         const supplied = Array.isArray(event.fileIDs) ? event.fileIDs.slice(0, 3) : [];
         const saved = [food.image, ...(Array.isArray(food.images) ? food.images : [])];
-        await syncSavedFoodMedia(mediaDb, env, { babyUid: food.babyUid, images: supplied.filter(id => saved.includes(id)) }, []);
+        await syncSavedFoodMedia(mediaDb, env, { babyUid: food.babyUid, createdBy: food.createdBy || food._openid || context.OPENID,
+          images: supplied.filter(id => saved.includes(id)) }, [], cloud);
         return { ok: true };
       }
       if (event.action === 'getStatus') return await getConfirmationStatus({ db, openid: context.OPENID, babyUid: event.babyUid, sessionId: event.sessionId, operationId: event.operationId, now: now() });
@@ -146,7 +147,7 @@ function createConfirmationHandler({ db, context, env, mediaDb = db, now = Date.
         return saved;
       });
       // 主事务提交之后再登记，集合缺失不能回滚旧客户端的保存。
-      if (foodMedia) await syncSavedFoodMedia(mediaDb, env, foodMedia.food, foodMedia.previousPhotos);
+      if (foodMedia) await syncSavedFoodMedia(mediaDb, env, foodMedia.food, foodMedia.previousPhotos, cloud);
       return { ok: true, ...result };
     } catch (error) {
       // 网络/数据库异常可能发生于提交响应丢失时，不把未知结果写成确定失败。

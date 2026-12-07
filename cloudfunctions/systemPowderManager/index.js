@@ -117,7 +117,7 @@ async function findByPowderCode(powderCode) {
   return res.data && res.data.length > 0 ? res.data[0] : null;
 }
 
-async function savePowder(event = {}, env) {
+async function savePowder(event = {}, env, openid) {
   const payload = normalizePowderPayload(event.powder || {});
   if (!payload.powderCode) {
     throw new Error('缺少奶粉编码 powderCode');
@@ -128,7 +128,7 @@ async function savePowder(event = {}, env) {
 
   const registerImage = () => {
     if (/^powder_catalog_images\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|gif|webp)$/i.test(cloudStorageKey(payload.image, env))) {
-      return registerMediaAssetBestEffort(db, { fileID: payload.image, env, bizType: 'powder_system', scope: 'public' });
+      return registerMediaAssetBestEffort(db, { cloud, fileID: payload.image, env, bizType: 'powder_system', ownerAccountId: openid });
     }
   };
   const targetId = String(event.id || '').trim();
@@ -184,7 +184,7 @@ exports.main = async (event = {}) => {
       return { ok: true, items, meta };
     }
     if (action === 'save') {
-      const result = await savePowder(event, ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE);
+      const result = await savePowder(event, ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE, OPENID);
       return { ok: true, ...result };
     }
     if (action === 'remove') {

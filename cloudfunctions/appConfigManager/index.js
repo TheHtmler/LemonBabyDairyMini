@@ -1,5 +1,5 @@
 const cloud = require('wx-server-sdk');
-const { cloudStorageKey, registerMediaAssetBestEffort } = require('./lib/mediaSync');
+const { cloudStorageKey, registerMediaAssetBestEffort, runMediaSyncBestEffort } = require('./lib/mediaSync');
 const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -23,9 +23,17 @@ async function getGroupQrcodeConfig() {
   return {
     ...normalizeGroupQrcodeConfig(doc || {}),
     _id: doc?._id || '',
+    mediaId: doc?.mediaId || '',
     updatedAt: doc?.updatedAt || null,
     updatedBy: doc?.updatedBy || ''
   };
+}
+
+async function restrictPreviousPublicGroupAsset(fileId) {
+  if (!fileId) return;
+  await runMediaSyncBestEffort(() => db.collection('media_assets')
+    .where({ legacyFileId: fileId, bizType: 'group_qrcode', babyUid: '', scope: 'public' })
+    .update({ data: { scope: 'family', updatedAt: db.serverDate() } }), '旧群二维码范围更新未完成');
 }
 
 async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '', env) {
@@ -35,11 +43,15 @@ async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '', env) {
   if (!nextConfig.fileId) {
     throw new Error('缺少群二维码文件');
   }
-  if (!cloudStorageKey(nextConfig.fileId, env)) throw new Error('群二维码须为当前云环境的云存储文件');
+  const storageKey = cloudStorageKey(nextConfig.fileId, env);
+  if (!storageKey.startsWith('app_config_images/') || !/\.(?:jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(storageKey)) {
+    throw new Error('群二维码须为当前云环境配置目录内的图片');
+  }
 
   const existing = await getGroupQrcodeConfig();
   const data = {
     ...nextConfig,
+    mediaId: existing.fileId === nextConfig.fileId ? existing.mediaId : '',
     updatedAt: db.serverDate(),
     updatedBy: operatorOpenid
   };
@@ -50,10 +62,15 @@ async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '', env) {
     await db.collection(APP_CONFIG_COLLECTION).add({ data });
   }
 
-  await registerMediaAssetBestEffort(db, {
-    fileID: nextConfig.fileId, env, bizType: 'group_qrcode', scope: 'public'
-  });
-  return await getGroupQrcodeConfig();
+  const current = await getGroupQrcodeConfig();
+  await Promise.all([
+    existing.fileId !== current.fileId && restrictPreviousPublicGroupAsset(existing.fileId),
+    current.fileId === nextConfig.fileId && registerMediaAssetBestEffort(db, {
+      cloud, fileID: current.fileId, env, bizType: 'group_qrcode', ownerAccountId: operatorOpenid,
+      binding: 'group:' + current._id
+    })
+  ]);
+  return current;
 }
 
 async function clearGroupQrcodeConfig(operatorOpenid = '') {
@@ -66,11 +83,13 @@ async function clearGroupQrcodeConfig(operatorOpenid = '') {
     data: {
       key: GROUP_QRCODE_KEY,
       fileId: '',
+      mediaId: '',
       updatedAt: db.serverDate(),
       updatedBy: operatorOpenid
     }
   });
 
+  await restrictPreviousPublicGroupAsset(existing.fileId);
   return await getGroupQrcodeConfig();
 }
 

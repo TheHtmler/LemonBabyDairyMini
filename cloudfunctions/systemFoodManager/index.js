@@ -302,7 +302,7 @@ exports.main = async (event = {}) => {
         const images = Array.isArray(event.food?.images) ? event.food.images : [];
         await Promise.all([...new Set(images.map(fileID => fileID.trim()))]
           .filter(fileID => /^food_images\/system_food_[A-Za-z0-9_.-]+\.(?:jpe?g|png|gif|webp)$/i.test(cloudStorageKey(fileID, env)))
-          .map(fileID => registerMediaAssetBestEffort(db, { fileID, env, bizType: 'food_system', scope: 'public' })));
+          .map(fileID => registerMediaAssetBestEffort(db, { cloud, fileID, env, bizType: 'food_system', ownerAccountId: OPENID })));
         return { ok: true, ...saved };
       }
       case 'setStatus': return { ok: true, ...await setStatus(event, OPENID) };

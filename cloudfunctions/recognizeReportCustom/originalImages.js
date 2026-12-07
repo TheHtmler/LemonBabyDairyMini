@@ -17,9 +17,10 @@ async function assertBabyAccess(db, openid, babyUid) {
 
 function validOriginal(fileID, babyUid, env) {
   const key = cloudStorageKey(fileID, env);
-  const path = new RegExp('^(?:report_originals/' + babyUid + '/[A-Za-z0-9_-]{1,128}|creator-media/' +
-    babyUid + '/report-original)/[a-f0-9]{32}\\.jpg$');
-  return path.test(key);
+  const [directory, ownerBabyUid, actorOrType, filename, ...nested] = key.split('/');
+  if (ownerBabyUid !== babyUid || nested.length || !/^[a-f0-9]{32}\.(?:jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(filename || '')) return false;
+  return directory === 'report_originals' && /^[A-Za-z0-9_-]{1,128}$/.test(actorOrType) ||
+    directory === 'creator-media' && actorOrType === 'report-original';
 }
 
 async function storedReport(db, event) {
@@ -57,7 +58,7 @@ async function handleOriginalImages({ event, cloud, db, openid, env, mediaDb = d
     if (saved.length) await Promise.all([
       bumpBabyMediaRevisionBestEffort(mediaDb, event.babyUid),
       ...saved.map(fileID => registerMediaAssetBestEffort(mediaDb, {
-        fileID, env, bizType: 'report_original', scope: 'family', babyUid: event.babyUid
+        cloud, fileID, env, bizType: 'report_original', babyUid: event.babyUid, ownerAccountId: openid
       }))
     ]);
     return { ok: true };

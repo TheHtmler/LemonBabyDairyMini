@@ -468,6 +468,7 @@ class RecipeModel {
       const result = await this.collection.doc(id).update({
         data: {
           ...payload,
+          ...(payload.coverImageFileId !== previousRecord.coverImageFileId ? { coverMediaId: '' } : {}),
           ...buildUpdateAuditFields({
             timestamp,
             operatorOpenid

@@ -10,22 +10,23 @@ function foodPhotos(food = {}) {
   return [...new Set([food.image, ...(Array.isArray(food.images) ? food.images : [])].filter(Boolean))];
 }
 
-async function syncSavedFoodMedia(db, env, food, previousPhotos) {
+async function syncSavedFoodMedia(db, env, food, previousPhotos, cloud) {
   const babyUid = food.babyUid;
   const images = foodPhotos(food);
   const eligible = fileID => {
     const key = cloudStorageKey(fileID, env);
     const prefix = 'creator-media/' + babyUid + '/food/';
-    return (key.startsWith(prefix) && /^[a-f0-9]{32}\.(?:jpe?g|png|gif|webp|bmp|heic|heif)$/.test(key.slice(prefix.length))) ||
-      /^food_images\/nutrition_\d+_[a-z0-9]+\.(?:jpe?g|png|webp)$/i.test(key);
+    // 历史 food_images 的归属由 H5 旧台账处理，业务引用无法证明图片归属。
+    return key.startsWith(prefix) && /^[a-f0-9]{32}\.(?:jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(key.slice(prefix.length));
   };
-  const additions = images.filter(fileID => !previousPhotos.includes(fileID) && eligible(fileID));
-  const orderChanged = [...images, ...previousPhotos].some(eligible) &&
-    (images.length !== previousPhotos.length || images.some((id, index) => id !== previousPhotos[index]));
-  if (!orderChanged) return;
+  const eligibleImages = images.filter(eligible);
+  const orderChanged = (images.length !== previousPhotos.length || images.some((id, index) => id !== previousPhotos[index])) &&
+    [...images, ...previousPhotos].some(fileID => eligible(fileID) || /^food_images\/nutrition_/i.test(cloudStorageKey(fileID, env)));
   await Promise.all([
-    bumpBabyMediaRevisionBestEffort(db, babyUid),
-    ...additions.map(fileID => registerMediaAssetBestEffort(db, { fileID, env, bizType: 'food_private', scope: 'family', babyUid }))
+    orderChanged && bumpBabyMediaRevisionBestEffort(db, babyUid),
+    ...eligibleImages.map(fileID => registerMediaAssetBestEffort(db, {
+      cloud, fileID, env, bizType: 'food_private', babyUid, ownerAccountId: food.createdBy
+    }))
   ]);
 }
 
