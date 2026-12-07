@@ -2,7 +2,7 @@
   <scroll-view wx:if="{{!error}}" class="photo-scroll" scroll-x="true">
     <view class="photo-list">
       <button wx:for="{{pages}}" wx:key="id" class="photo-button {{item.status === 'failed' ? 'photo-failed' : ''}}"
-        data-id="{{item.id}}" bindtap="onPhotoTap" bindlongpress="managePhoto" aria-label="{{item.status === 'failed' ? item.modelQuotaExhausted ? '图片识别失败，模型额度用完' : '图片识别失败，点击重试或移除' : '查看报告图片，长按可移除'}}">
+        data-id="{{item.id}}" bindtap="onPhotoTap" bindlongpress="managePhoto" aria-label="{{item.status === 'failed' ? item.modelQuotaExhausted ? '图片自动识别失败，服务额度已用完' : '图片识别失败，点击重试或移除' : '查看报告图片，长按可移除'}}">
         <image class="report-photo" src="{{item.imagePath}}" mode="aspectFill" />
         <text wx:if="{{item.status === 'failed'}}" class="photo-failure">{{item.modelQuotaExhausted ? '识别失败' : '重试'}}</text>
       </button>

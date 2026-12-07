@@ -1,9 +1,10 @@
 const { registerAdminPage } = require('../../utils/adminPageAccess');
+const { formatRecognitionMessage } = require('../../utils/recognitionErrors');
 
 const QUOTA_FIELDS = [
-  { key: 'scan', title: '食物与包装识别', description: '食物、包装和单独发起的 AI 估算共用次数。',
+  { key: 'scan', title: '每日估算配额', description: '食物与包装的拍照查询、单独发起的参考估算共用该配额。',
     cloudFunction: 'recognizeNutritionLabel', updateAction: 'updateNutritionQuota' },
-  { key: 'report', title: '报告识别', description: '报告单独计数，同一份报告的1至6张图片合并计一次识别。',
+  { key: 'report', title: '每日上传配额', description: '仅统计提交处理的报告，同一份报告的 1～6 张图片合并计一次。',
     cloudFunction: 'recognizeReportCustom', updateAction: 'updateReportQuota' }
 ];
 
@@ -19,6 +20,7 @@ function parseLimit(value) {
 }
 
 registerAdminPage('nutrition-quota', {
+  adminTitle: '每日配额配置',
   data: {
     quotas: QUOTA_FIELDS.map(field => ({ key: field.key, title: field.title, description: field.description,
       loading: false, saving: false, ready: false, limitInput: '', currentLimit: 0,
@@ -46,7 +48,7 @@ registerAdminPage('nutrition-quota', {
     const response = await this.callAdminCloudFunction({ name, data, ...(cloudEnvId ? { config: { env: cloudEnvId } } : {}) });
     const result = response && response.result;
     if (!result || !result.ok) {
-      throw Object.assign(new Error(result && result.message || '配置操作失败，请重试'), {
+      throw Object.assign(new Error(formatRecognitionMessage(result && result.message) || '配置操作失败，请重试'), {
         code: result && result.code || 'REQUEST_FAILED'
       });
     }

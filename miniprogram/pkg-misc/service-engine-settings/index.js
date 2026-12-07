@@ -1,14 +1,15 @@
 const { registerAdminPage } = require('../../utils/adminPageAccess');
-const { buildSettingsPresentation, timeText } = require('../../utils/aiModelSettingsPresentation');
+const { buildSettingsPresentation, formatEngineText, timeText } = require('../../utils/aiModelSettingsPresentation');
 
 function accountKey() { return getApp().globalData.openid || wx.getStorageSync('openid') || ''; }
 const REASONS = {
-  FREE_QUOTA_EXHAUSTED: '上个模型免费额度已用完或到期', MODEL_TIMEOUT: '上个模型响应超时',
-  MODEL_RATE_LIMIT: '上个模型触发限流', MODEL_UNAVAILABLE: '上个模型暂时不可用',
-  CONFIG_OR_ELIGIBILITY_CHANGED: '配置顺序或模型可用资格发生变化'
+  FREE_QUOTA_EXHAUSTED: '上个通道免费额度已用完或到期', MODEL_TIMEOUT: '上个通道响应超时',
+  MODEL_RATE_LIMIT: '上个通道触发限流', MODEL_UNAVAILABLE: '上个通道暂时不可用',
+  CONFIG_OR_ELIGIBILITY_CHANGED: '配置顺序或通道可用状态发生变化'
 };
 
 registerAdminPage('ai-model', {
+  adminTitle: '引擎参数配置',
   data: {
     loading: true, busy: false, ready: false, dirty: false,
     scene: 'search', enabled: false, rows: [], errorText: '',
@@ -59,7 +60,7 @@ registerAdminPage('ai-model', {
     if (!result || !result.ok) {
       const code = result && result.code || 'REQUEST_FAILED';
       const message = code === 'UNKNOWN_ACTION' ? '云函数版本较旧，请更新 featureFlagManager 后重试' :
-        code === 'MISSING_OPENID' ? '登录信息已失效，请重新进入小程序' : result && result.message || '操作失败，请重试';
+        code === 'MISSING_OPENID' ? '登录信息已失效，请重新进入小程序' : formatEngineText(result && result.message) || '操作失败，请重试';
       throw Object.assign(new Error(message), { code });
     }
     return result;
@@ -69,7 +70,7 @@ registerAdminPage('ai-model', {
     if (!view || !view.config || !view.quota || !view.pools || !view.config.pools ||
         !Number.isSafeInteger(view.config.version) || !['search', 'scan', 'report'].every(scene =>
           Array.isArray(view.config.pools[scene]) && Array.isArray(view.pools[scene]))) {
-      throw new Error('模型配置返回格式无效，请更新云函数后重试');
+      throw new Error('引擎参数返回格式无效，请更新云函数后重试');
     }
     if (this._view && view.config.version < this._view.config.version) {
       throw new Error('收到较旧的配置版本，已保留当前设置，请重新加载');
@@ -93,7 +94,7 @@ registerAdminPage('ai-model', {
         }
       }
       if (view.config.version !== this._version) {
-        this.setData({ errorText: '云端配置已有更新；当前修改仍保留，保存前请重新加载并调整' });
+        this.setData({ errorText: '云端配置已有更新，当前修改仍保留。保存前请重新加载并调整' });
       }
     }
     this.setData({ ready: true, queryConfigured: view.queryConfigured, renewalConfigured: view.renewalConfigured });
@@ -107,7 +108,7 @@ registerAdminPage('ai-model', {
     const presentation = buildSettingsPresentation(this._view, this._draft, scene, now, this.data.dirty);
     const runtime = (this._view.runtime || {})[scene];
     this.setData({ ...presentation, enabled: this._draft.enabled,
-      actual: runtime && runtime.model || '暂无运行记录', actualTime: runtime ? timeText(runtime.lastUsedAt) : '',
+      actual: formatEngineText(runtime && runtime.model) || '暂无运行记录', actualTime: runtime ? timeText(runtime.lastUsedAt) : '',
       switchReason: runtime && REASONS[runtime.switchReason] || '',
       configured: this._view.config.configured });
   },
@@ -157,8 +158,8 @@ registerAdminPage('ai-model', {
       this.setData({ busy: true, operation: 'verify', errorText: '' });
       let confirmed = false;
       try {
-        confirmed = await new Promise((resolve, reject) => wx.showModal({ title: '确认模型效果',
-          content: '启用前，请确认该模型的准确性、输出格式和响应时间满足当前业务要求。本操作不会执行模型测试。',
+        confirmed = await new Promise((resolve, reject) => wx.showModal({ title: '确认通道效果',
+          content: '请先核验该通道的准确性、输出格式和响应时间。确认后将启用此通道。',
           // 微信原生弹窗的按钮文案最多四个字符。
           confirmText: '确认启用', cancelText: '暂不启用',
           success: result => resolve(result.confirm), fail: reject }));
@@ -199,12 +200,12 @@ registerAdminPage('ai-model', {
       this.applyView(result.view, this.data.dirty);
       const sync = result.catalogSync || {};
       const failed = result.view.catalog?.syncError;
-      if (failed) this.setData({ errorText: failed });
-      wx.showToast({ title: failed ? '模型名单同步失败' : sync.refreshed ? '模型名单已同步'
-        : sync.status === 'syncing' ? '模型名单同步中' : '已读取最近名单', icon: 'none' });
+      if (failed) this.setData({ errorText: formatEngineText(failed) });
+      wx.showToast({ title: failed ? '通道名单同步失败' : sync.refreshed ? '通道名单已同步'
+        : sync.status === 'syncing' ? '通道名单同步中' : '已读取最近名单', icon: 'none' });
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {
-        this.setData({ errorText: error.message || '模型名单同步失败' });
+        this.setData({ errorText: error.message || '通道名单同步失败' });
       }
     } finally { if (this.isCurrentAccount() && epoch === this._requestEpoch) this.setData({ busy: false, operation: '' }); }
   },
@@ -220,7 +221,7 @@ registerAdminPage('ai-model', {
       this.applyView(result.view, this.data.dirty);
       const sync = result.sync || {};
       const accepted = ['success', 'cached', 'syncing', 'superseded'].includes(sync.status);
-      if (!accepted) this.setData({ errorText: sync.message || result.view.quota.syncError || '额度刷新失败，请检查云端查询配置' });
+      if (!accepted) this.setData({ errorText: formatEngineText(sync.message || result.view.quota.syncError) || '额度刷新失败，请检查云端查询配置' });
       wx.showToast({ title: sync.refreshed ? '额度已同步' : accepted ? sync.status === 'syncing' ? '额度同步中' : '已读取最近状态' : '额度刷新失败', icon: 'none' });
     } catch (error) {
       if (this.isCurrentAccount() && epoch === this._requestEpoch) {

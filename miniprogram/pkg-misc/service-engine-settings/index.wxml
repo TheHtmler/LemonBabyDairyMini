@@ -1,8 +1,8 @@
 <view class="model-settings-page">
   <view wx:if="{{hasAccess && !checkingAccess && !accessError}}" class="page-shell">
     <view class="service-heading">
-      <view class="service-copy"><text class="section-title">AI 服务</text><text class="description">搜索、食物识别与千问报告共用开关</text></view>
-      <switch class="service-switch" checked="{{enabled}}" color="#c18a20" disabled="{{!ready || busy || loading}}" bindchange="onEnabledChange" aria-label="启用 AI 服务" />
+      <view class="service-copy"><text class="section-title">引擎服务</text><text class="description">搜索、食物识别与报告解析共用开关</text></view>
+      <switch class="service-switch" checked="{{enabled}}" color="#c18a20" disabled="{{!ready || busy || loading}}" bindchange="onEnabledChange" aria-label="启用 引擎服务" />
     </view>
     <view class="error-panel" wx:if="{{errorText && errorText !== quotaFeedback.detail && errorText !== catalogFeedback.detail}}">
       <text aria-live="polite">{{errorText}}</text>
@@ -24,7 +24,7 @@
             <text class="quota-title {{catalogFeedback.tone}}">{{catalogFeedback.title}}</text>
             <text class="quota-detail {{catalogFeedback.tone}}" aria-live="polite">{{catalogFeedback.detail}}</text>
           </view>
-          <button class="refresh-button {{busy || loading ? 'is-disabled' : ''}}" size="mini" bindtap="onRefreshModels" loading="{{operation === 'catalog'}}" disabled="{{busy || loading}}">{{operation === 'catalog' ? '同步中' : '同步模型'}}</button>
+          <button class="refresh-button {{busy || loading ? 'is-disabled' : ''}}" size="mini" bindtap="onRefreshModels" loading="{{operation === 'catalog'}}" disabled="{{busy || loading}}">{{operation === 'catalog' ? '同步中' : '同步通道'}}</button>
         </view>
         <view class="quota-block">
           <view class="quota-copy">
@@ -34,9 +34,9 @@
           <button class="refresh-button {{busy || loading ? 'is-disabled' : ''}}" size="mini" bindtap="onRefreshQuota" loading="{{operation === 'refresh'}}" disabled="{{busy || loading}}">{{operation === 'refresh' ? '刷新中' : '刷新额度'}}</button>
         </view>
       </view>
-      <view class="list-heading"><text class="section-title">模型顺序</text><text class="caption">按顺序自动切换</text></view>
+      <view class="list-heading"><text class="section-title">通道顺序</text><text class="caption">按顺序自动切换</text></view>
       <view class="model-list">
-        <text class="description" wx:if="{{!rows.length}}">暂无适用模型，请同步名单并检查千问后台的模型授权。</text>
+        <text class="description" wx:if="{{!rows.length}}">暂无适用通道，请同步名单并检查服务后台的通道授权。</text>
         <view class="model-row" wx:for="{{rows}}" wx:key="model">
           <view class="model-heading">
             <text class="order-number">{{item.number}}</text>
@@ -57,12 +57,12 @@
         <text class="detail-label">最近实际使用</text><text class="detail-value">{{actual}}</text>
         <text class="description" wx:if="{{actualTime}}">{{actualTime}}（北京时间）</text>
         <text class="description" wx:if="{{switchReason}}">切换原因：{{switchReason}}</text>
-        <text class="description">“刷新额度”只查询百炼免费余额，不会测试或调用模型。</text>
-        <text class="description">模型名单来自当前业务空间已授权的千问模型，并按官方能力筛选。进入页面时自动同步，缓存 5 分钟；后台新增授权后也可点击“同步模型”。新模型需手动启用并保存。</text>
-        <text class="description">模型配置保存后持续生效。额度可按需手动刷新；启用定时任务后每 5 分钟更新显示，未刷新或查询失败不影响使用。</text>
+        <text class="description">“刷新额度”只查询服务平台的免费余额。</text>
+        <text class="description">通道名单根据当前业务空间的授权和适用场景生成。进入页面时自动同步，缓存 5 分钟。后台新增授权后可点击“同步通道”。新通道需手动启用并保存。</text>
+        <text class="description">参数配置保存后持续生效。额度可按需手动刷新，启用定时任务后每 5 分钟更新显示。余额查询与通道调用相互独立。</text>
         <text class="description" wx:if="{{queryConfigured && !renewalConfigured}}">当前使用云端控制台令牌，失效后需要更新授权。</text>
-        <text class="description">免费额度用完即停由百炼端保护开关控制。调用返回免费额度已用完或到期时自动跳过该模型；全部不可用时暂停 AI。</text>
-        <text class="detail-label model-ids-title">模型编号</text><text class="model-id" wx:for="{{rows}}" wx:key="model">{{item.number}}. {{item.model}}</text>
+        <text class="description">免费额度用完即停由服务平台的保护开关控制。调用返回免费额度已用完或到期时自动跳过该通道。全部通道不可用时暂停引擎服务。</text>
+        <text class="detail-label model-ids-title">通道标识</text><text class="model-id" wx:for="{{rows}}" wx:key="model">{{item.number}}. {{item.engineCode}}</text>
       </view>
       <view class="save-area"><text class="save-hint">{{saveHint}}</text><button class="save-button {{!dirty || busy || loading || saveBlocked ? 'is-disabled' : ''}}" bindtap="onSave" loading="{{operation === 'save'}}" disabled="{{!dirty || busy || loading || saveBlocked}}">{{operation === 'save' ? '保存中…' : '保存配置'}}</button></view>
     </block>
@@ -72,5 +72,5 @@
     <text>{{accessError}}</text>
     <button size="mini" bindtap="checkAccess">重试</button>
   </view>
-  <view wx:else class="empty-state"><text class="section-title">无权限访问</text><text class="description">该配置仅管理员可查看和修改。</text></view>
+  <view wx:else class="empty-state"><text class="section-title">无权限访问</text></view>
 </view>

@@ -1,6 +1,7 @@
 const { number, searchText, REQUIRED, FIELDS, estimateIdentityKey, isGenericIdentity, assertFoodRecognition } = require('./lib/core/index.js');
 const { isBlank } = require('../../../utils/nutritionComparison');
 const { createRequestId } = require('../../../utils/nutritionRecognition');
+const { formatRecognitionMessage } = require('../../../utils/recognitionErrors');
 const { targetBasis, offerNutrition, applyClassification, getEstimateEligibility, getIdentityRequirement,
   clearProposals, invalidateIdentityConfirmation } = require('./dialogState');
 const { resolvePreviewPreparation, invalidatePreviewPreparation } = require('./preparation');
@@ -116,7 +117,7 @@ async function runWorkflow(state, { call, upload, isActive, onUpdate }) {
     if (preview && state.mode === 'food_object' && !state.comparisonVersion && state.previewEstimate &&
         getEstimateEligibility(state).eligible && estimateIdentityKey(state.previewEstimate.identity) === estimateIdentityKey(state.identity)) {
       // 首轮有效估算立即展示；它还不是可保存的比较结果。
-      offerNutrition(state, state.previewEstimate.nutrients, state.previewEstimate.basis, 'model_estimate', 'AI估算');
+      offerNutrition(state, state.previewEstimate.nutrients, state.previewEstimate.basis, 'model_estimate', '参考估算');
       state.previewEstimateApplied = true;
       if (REQUIRED.every(field => number(state.values[field]) !== null)) {
         state.status = 'preview'; update('识别结果', '', 'ready'); return;
@@ -208,14 +209,14 @@ async function runWorkflow(state, { call, upload, isActive, onUpdate }) {
       state.estimate = result.estimate;
     }
     if (state.estimate) {
-      offerNutrition(state, state.estimate.nutrients, state.estimate.basis, 'model_estimate', 'AI估算');
+      offerNutrition(state, state.estimate.nutrients, state.estimate.basis, 'model_estimate', '参考估算');
       applyClassification(state, state.estimate.classification);
     }
     if (state.purpose === 'preview' && !state.saveFormOpen) {
-      state.status = 'preview'; update('识别结果', state.estimate ? '含AI估算，请核对后使用' : '可以先查看，再决定是否加入资料库', 'ready'); return;
+      state.status = 'preview'; update('识别结果', state.estimate ? '含参考估算，请核对后使用' : '可以先查看，再决定是否加入资料库', 'ready'); return;
     }
     state.status = 'ready';
-    update('结果已准备', state.estimate ? '含AI估算，请核对后使用' :
+    update('结果已准备', state.estimate ? '含参考估算，请核对后使用' :
       eligibility.eligible ? '请核对字段，缺少的内容可手填' : eligibility.reason, 'ready');
   } catch (error) {
     if (!isActive()) return;
@@ -227,7 +228,7 @@ async function runWorkflow(state, { call, upload, isActive, onUpdate }) {
       state.prepared = null; state.fileIDs = null;
       invalidatePreviewPreparation(state.previewPreparation); state.previewPreparation = null;
     }
-    update('处理未完成', state.error, 'error');
+    update('处理未完成', formatRecognitionMessage(state.error), 'error');
   }
 }
 

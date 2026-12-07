@@ -45,7 +45,7 @@ function buildPreviewView(state, rows, { busy, labelWarning }) {
   let previewProteinType = '';
   if (state.mode !== 'powder_label') {
     const quality = protein && protein.value === 'natural' && { premium: '优质蛋白', regular: '普通蛋白' }[protein.quality];
-    previewProteinType = quality ? (state.proteinManual ? '' : 'AI建议 · ') + quality :
+    previewProteinType = quality ? (state.proteinManual ? '' : '参考提示 · ') + quality :
       protein && protein.value === 'special' ? '特殊蛋白' :
         state.proteinSuggestion && state.proteinSuggestion.special ? '特殊蛋白待确认' : '类型未识别';
   }
@@ -98,7 +98,7 @@ function buildDuplicateComparison(state, candidate, rows) {
     Number.isFinite(100 / currentBasis.quantity) && Number.isFinite(100 / savedBasis.quantity);
   const basisText = basis => basis.quantity > 0 && basis.unit ?
     '每 ' + basis.quantity + ' ' + ({ g: '克', ml: '毫升', portion: '份', 份: '份' }[basis.unit] || basis.unit) : '基准未记录';
-  const sources = { label: '包装标签', reference: '营养参考', manual: '手填', model_estimate: 'AI估算' };
+  const sources = { label: '包装标签', reference: '营养参考', manual: '手填', model_estimate: '参考估算' };
   return { itemId: candidate.itemId, ...names, compatible,
     basis: compatible ? '每 100 ' + (currentBasis.unit === 'g' ? '克' : '毫升') : '',
     existingBasis: basisText(savedBasis), currentBasis: basisText(currentBasis),

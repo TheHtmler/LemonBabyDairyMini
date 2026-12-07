@@ -7,15 +7,15 @@ const ADMIN_MENUS = [
   },
   {
     id: 'ai-model',
-    name: 'AI 模型配置',
-    description: '管理模型轮换顺序、免费额度和有效期',
-    path: '/pkg-misc/ai-model-settings/index'
+    name: '引擎参数配置',
+    description: '管理服务通道的调用顺序、免费额度和有效期',
+    path: '/pkg-misc/service-engine-settings/index'
   },
   {
     id: 'nutrition-quota',
-    name: '识别次数配置',
-    description: '配置食物、包装与报告的每日识别上限',
-    path: '/pkg-misc/nutrition-quota-settings/index'
+    name: '每日配额配置',
+    description: '设置食物估算、包装查询与报告上传的每日配额',
+    path: '/pkg-misc/daily-quota-settings/index'
   },
   {
     id: 'notice',
@@ -25,9 +25,9 @@ const ADMIN_MENUS = [
   },
   {
     id: 'ocr-access',
-    name: 'OCR 白名单配置',
-    description: '配置拍照识别白名单或全量开放',
-    path: '/pkg-misc/ocr-access-settings/index'
+    name: '功能白名单',
+    description: '设置报告扩展录入的开放范围和账号名单',
+    path: '/pkg-misc/feature-whitelist-settings/index'
   },
   {
     id: 'group-qrcode',

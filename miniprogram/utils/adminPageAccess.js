@@ -8,7 +8,7 @@ function isPermissionDenied(code) {
   return code === 'NO_PERMISSION' || code === 'FORBIDDEN';
 }
 
-function registerAdminPage(permission, { onAdminShow, onAdminAccessRevoked, onHide, onUnload, ...page }) {
+function registerAdminPage(permission, { adminTitle, onAdminShow, onAdminAccessRevoked, onHide, onUnload, ...page }) {
   const initialData = JSON.stringify(page.data);
 
   Page({
@@ -34,6 +34,7 @@ function registerAdminPage(permission, { onAdminShow, onAdminAccessRevoked, onHi
     async checkAccess() {
       const check = {};
       this._accessCheck = check;
+      if (adminTitle && this.data.hasAccess) wx.setNavigationBarTitle({ title: '系统配置' });
       this.setData({ checkingAccess: true, accessError: '' });
 
       let allowed;
@@ -53,6 +54,7 @@ function registerAdminPage(permission, { onAdminShow, onAdminAccessRevoked, onHi
 
       const firstAccess = !this.data.hasAccess;
       this.setData({ hasAccess: true, checkingAccess: false });
+      if (adminTitle) wx.setNavigationBarTitle({ title: adminTitle });
       if (onAdminShow) await onAdminShow.call(this, firstAccess);
     },
 
@@ -60,6 +62,9 @@ function registerAdminPage(permission, { onAdminShow, onAdminAccessRevoked, onHi
       if (this._adminPageClosed) return;
       this._accessCheck = null;
       this._accessGeneration = (this._accessGeneration || 0) + 1;
+      if (adminTitle && this.data.hasAccess && !this.data.checkingAccess) {
+        wx.setNavigationBarTitle({ title: '系统配置' });
+      }
       // 权限被撤回时清理已加载的列表和草稿，重新授权后按初次进入加载。
       this.setData({ ...JSON.parse(initialData), hasAccess: false, checkingAccess: false, accessError: '' });
       if (onAdminAccessRevoked) onAdminAccessRevoked.call(this);

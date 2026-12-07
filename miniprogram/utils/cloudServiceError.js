@@ -1,4 +1,4 @@
-const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted } = require('./recognitionErrors');
+const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted, formatRecognitionMessage } = require('./recognitionErrors');
 
 // 将云函数和网络异常转换为可恢复的页面提示，保留错误码供本地排查。
 function normalizeCloudServiceError(error, scene = 'search') {
@@ -17,7 +17,7 @@ function normalizeCloudServiceError(error, scene = 'search') {
     code = 'NETWORK_ERROR'; message = '网络连接失败，请检查网络后重试';
   }
   if (!message || !/[\u4e00-\u9fff]/.test(message)) message = service + '暂时失败，请重试';
-  return Object.assign(new Error(message), { code, stage: source.stage || '', restartRequired: source.restartRequired === true });
+  return Object.assign(new Error(formatRecognitionMessage(message)), { code, stage: source.stage || '', restartRequired: source.restartRequired === true });
 }
 
 module.exports = { normalizeCloudServiceError };

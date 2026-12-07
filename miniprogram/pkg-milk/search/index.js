@@ -4,12 +4,13 @@ const { currentContext, createSearchSession, takeSearchAddition, openSearchLocat
 const { openFeature } = require('../../utils/searchFeatureCatalog');
 const { PROTOCOL_VERSION, MEASURES } = require('../../utils/search-core/capabilities');
 const { displayItem, resultConditions } = require('../../utils/searchPresentation');
+const { formatRecognitionMessage } = require('../../utils/recognitionErrors');
 function numberText(value) { return typeof value === 'number' && Number.isFinite(value) ? String(Math.round(value * 10000) / 10000) : '缺少数据'; }
 function emptyResult(response) {
   const output = response.result || {};
   const missing = response.status === 'missing_data' && !(output.items || []).length && !(output.rows || []).length;
   if (!['no_match', 'no_records'].includes(response.status) && !missing) return null;
-  if (missing) return { title: '记录信息还不完整', description: response.message || '部分记录缺少计算所需的数据，暂时无法给出完整结果。' };
+  if (missing) return { title: '记录信息还不完整', description: formatRecognitionMessage(response.message) || '部分记录缺少计算所需的数据，暂时无法给出完整结果。' };
   if (response.status === 'no_match') return { title: '没有找到相关内容', description: '试试更常用的名称，或减少一些查询条件。' };
   const interpretation = response.interpretation || {};
   const domain = interpretation.domain;
@@ -143,7 +144,7 @@ Page({
     if (!failed || this.data.busy || this.data.moreBusy) return;
     if (failed.code === 'AI_UNKNOWN') {
       const session = this._session; const epoch = session.epoch;
-      const answer = await new Promise(resolve => wx.showModal({ title: '重新提交智能查询', content: '上次调用结果暂不能确认。继续将发起一次新查询，可能再次使用一次智能解析次数。', confirmText: '重新查询', success: resolve, fail: () => resolve({ confirm: false }) }));
+      const answer = await new Promise(resolve => wx.showModal({ title: '重新提交快捷查询', content: '上次调用结果暂不能确认。继续将发起一次新查询，可能再次计入每日查询次数。', confirmText: '重新查询', success: resolve, fail: () => resolve({ confirm: false }) }));
       if (!answer.confirm || this._failedRequest !== failed || this._session !== session || !session.active(epoch)) return;
     }
     const payload = { ...failed.payload, ...(!failed.reuseId ? { requestId: service.createSearchRequestId() } : {}) };
@@ -168,9 +169,10 @@ Page({
       const result = await service.search(payload);
       if (this._session !== session || !session.active(token)) return;
       if (result.protocolVersion !== PROTOCOL_VERSION) throw new Error('搜索服务版本暂未就绪，请稍后重试');
-      if (result.status === 'unavailable' || result.status === 'partial' && !result.result || result.resetContext) throw Object.assign(new Error(result.message || '本次查询未完成，请重试'), { code: result.reasonCode, terminal: result.reasonCode !== 'AI_RUNNING', resetContext: result.resetContext });
+      if (result.status === 'unavailable' || result.status === 'partial' && !result.result || result.resetContext) throw Object.assign(new Error(formatRecognitionMessage(result.message) || '本次查询未完成，请重试'), { code: result.reasonCode, terminal: result.reasonCode !== 'AI_RUNNING', resetContext: result.resetContext });
       this._contextToken = result.contextToken || null;
       const output = result.result ? { ...result.result } : null;
+      if (output?.note) output.note = formatRecognitionMessage(output.note);
       if (output && output.kind === 'feature') this._allowed = (output.items || []).map(item => item.id);
       let items = (output && output.items || []).map(item => displayItem(item, result.interpretation));
       if (append && output && output.kind === 'list') items = [...new Map([...previousItems, ...items].map(item => [item.id, item])).values()];
@@ -185,7 +187,7 @@ Page({
       this._lastSuccessful = { payload };
       session.remember(payload.query);
       const emptyState = emptyResult(result);
-      const summaryMessage = emptyState ? '' : result.message || (result.status === 'partial' ? '本次结果尚不完整，请核对查询范围与统计说明' : '');
+      const summaryMessage = emptyState ? '' : formatRecognitionMessage(result.message) || (result.status === 'partial' ? '本次结果尚不完整，请核对查询范围与统计说明' : '');
       this.setData({ message: summaryMessage, emptyState, question: result.question || null, thresholdValue: '', busy: false, moreBusy: false, slow: false,
         resultQuery: payload.query, queryEdited: this.data.query.trim() !== payload.query, resultConditions: resultConditions(result),
         items, visibleItems: items, result: output, actions: result.actions || [], nextCursor: result.nextCursor || null, recent: session.recent(),

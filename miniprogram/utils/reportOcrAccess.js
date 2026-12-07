@@ -1,4 +1,5 @@
 const { logReportCloudFailure } = require('./reportCloudErrors');
+const { formatRecognitionMessage } = require('./recognitionErrors');
 
 // 报告识别调试期间统一隐藏入口，恢复后仍需通过云端权限校验。
 const REPORT_OCR_ENTRY_ENABLED = false;
@@ -22,11 +23,11 @@ async function getReportOcrAccess(babyUid) {
       })
     ]);
     const result = response?.result;
-    if (!result || result.ok !== true) throw new Error(result?.message || '报告识别服务暂时不可用，请重试');
+    if (!result || result.ok !== true) throw new Error(formatRecognitionMessage(result?.message) || '报告识别服务暂时不可用，请重试');
     return {
       available: result.allowed === true,
       reasonCode: result.allowed === true ? '' : result.reasonCode || 'OCR_NOT_ALLOWED',
-      message: result.message || (result.allowed === true ? '' : '报告识别暂未对当前用户开放')
+      message: formatRecognitionMessage(result.message) || (result.allowed === true ? '' : '报告识别暂未对当前用户开放')
     };
   } catch (error) {
     logReportCloudFailure(error, 'access', cloudEnvId);

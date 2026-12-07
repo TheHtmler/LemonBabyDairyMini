@@ -6,7 +6,7 @@ const { measureCaptureRegion, cropCaptureImage } = require('./captureImage');
 const FoodCategoryModel = require('../../models/foodCategory');
 const { REPORT_OCR_TYPES, REPORT_MAX_PHOTOS } = require('../../constants/reportTypes');
 const { REPORT_OCR_ENTRY_ENABLED, getReportOcrAccess } = require('../../utils/reportOcrAccess');
-const { isModelQuotaExhausted } = require('../../utils/recognitionErrors');
+const { isModelQuotaExhausted, formatRecognitionMessage } = require('../../utils/recognitionErrors');
 const FOOD_CATEGORIES = ['主食及谷薯', '蔬菜类', '水果类', '肉禽类', '水产类', '乳类及制品', '蛋类', '豆制品', '婴幼儿辅食', '零食', '饮品', '甜品', '油脂及调味品'];
 
 Page({
@@ -84,7 +84,7 @@ Page({
       if (!this.isCurrent(epoch, key)) return;
       this.setData({ available: config.available === true, loading: false,
         modelQuotaExhausted: !config.available && isModelQuotaExhausted(config),
-        reasonCode: config.reasonCode || '', error: config.available ? '' : config.message || '识别服务暂时不可用，请重试' });
+        reasonCode: config.reasonCode || '', error: config.available ? '' : formatRecognitionMessage(config.message) || '识别服务暂时不可用，请重试' });
     } catch (error) {
       if (epoch !== this._epoch || this._unloaded) return;
       this.setData({ loading: false, available: false,

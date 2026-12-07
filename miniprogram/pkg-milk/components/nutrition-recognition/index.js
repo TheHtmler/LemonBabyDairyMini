@@ -9,7 +9,7 @@ const { createDialogState, formKey, targetBasis, clearProposals, editNutrition, 
 const { runWorkflow, providerName } = require('./workflow');
 const { buildProgressView } = require('./progressView');
 const { retainedFoodPhotos } = require('./imageRetention');
-const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted } = require('../../../utils/recognitionErrors');
+const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted, formatRecognitionMessage } = require('../../../utils/recognitionErrors');
 const { buildPreviewView, buildDuplicateComparison } = require('./evidenceView');
 const { previewPreparationBinding, invalidatePreviewPreparation, isPreviewPreparationCurrent,
   startPreviewPreparation } = require('./preparation');
@@ -168,7 +168,7 @@ Component({
     async retryRecognition() {
       const state = this._pending; if (!state || this.data.busy || state.pendingSave) return;
       if (!state.retryRecognitionRequired) return this.runPending();
-      wx.showModal({ title: '重新识别', content: '上次识别结果暂不可确认。继续会重新提交图片，并占用一次识别次数。', confirmText: '重新识别', success: result => {
+      wx.showModal({ title: '重新识别', content: '上次识别结果暂不可确认。继续会重新提交图片，并计入当天的估算配额。', confirmText: '重新识别', success: result => {
         if (result.confirm && this._pending === state && !this.data.busy) this.startRecognition({
           paths: state.paths, previewFrame: state.previewFrame, coverImageIndex: state.coverImageIndex, mode: state.requestedMode });
       } });
@@ -226,7 +226,7 @@ Component({
         !state.needType && !state.needIdentity && !labelWarning && state.status !== 'reference';
       const preview = buildPreviewView(state, rows, { busy: this.data.busy, labelWarning });
       this.setData({ ...progress, ...preview,
-        invalidField, fieldError: invalidField ? state.validationMessage : '',
+        invalidField, fieldError: invalidField ? formatRecognitionMessage(state.validationMessage) : '',
         scrollToField: scrollTarget ? '' : this.data.scrollToField,
         previewOnly, coverImagePath: state.coverImagePath || '', foodImagePaths: state.foodImagePaths || [], retryRecognitionRequired: !!state.retryRecognitionRequired, displayMode: state.mode, needType: !!state.needType, saving: !!state.saving, pendingSave: !!state.pendingSave,
         identityDetails: { ...(state.identity || {}) }, canRetryRecognition: state.status === 'failed',
@@ -235,7 +235,7 @@ Component({
         duplicateComparison,
         duplicateChecking: !!state.duplicateChecking, duplicateCheckFailed: !!state.duplicateCheckFailed,
         canEstimate, labelFillWarning: labelWarning, needBasis: state.status === 'basis',
-        estimateButtonText: 'AI 估算',
+        estimateButtonText: '参考估算',
         values: { ...state.values }, categoryItems, categoryIndex,
         categoryLabel: category ? category.label : state.values.category, unitItems, proteinItems,
         unmatchedCategory: !!state.categorySuggestion && !!state.categorySuggestion.name && !recommendations.length && !state.categoryRejected,
@@ -253,7 +253,7 @@ Component({
         canUse: !this.data.busy && !state.pendingSave && !state.identityDeferred &&
           !(identitySafety && identitySafety.required) && (previewOnly ? !!state.result && !state.needType && !state.needIdentity && state.status !== 'failed' : missing.every(label => label.startsWith('混合成分：'))),
         error: isModelQuotaExhausted(state.error) ? MODEL_QUOTA_EXHAUSTED_MESSAGE
-          : previewOnly && !state.result && state.status === 'failed' ? '未识别成功，请重拍或重试' : state.error || '' }, () => {
+          : previewOnly && !state.result && state.status === 'failed' ? '未识别成功，请重拍或重试' : formatRecognitionMessage(state.error) }, () => {
         // 等缺项提示和提交蒙层更新到界面后，再定位到实际表单项。
         if (scrollTarget && this._pending === state && this.isCurrentState(state) && state.validationField === scrollTarget) {
           this.setData({ scrollToField: 'recognition-field-' + scrollTarget });

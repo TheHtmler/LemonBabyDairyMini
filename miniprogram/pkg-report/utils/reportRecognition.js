@@ -1,6 +1,6 @@
 const { parseStructuredReportCandidates } = require('./reportOcrParser');
 const { REPORT_OCR_TYPES, REPORT_MAX_IMAGE_BYTES, REPORT_MAX_PHOTOS, REPORT_OCR_TIMING, REPORT_RECOGNITION_VERSION } = require('../../constants/reportTypes');
-const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted } = require('../../utils/recognitionErrors');
+const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted, formatRecognitionMessage } = require('../../utils/recognitionErrors');
 const { summarizeReportValues } = require('../../utils/reportNumeric');
 const { getReportCloudFailureMessage, logReportCloudFailure } = require('../../utils/reportCloudErrors');
 
@@ -38,16 +38,16 @@ async function prepareReportImage(tempFilePath, fileSize = 0) {
 
 function getOcrFailureMessage(error = {}, cloudResult = null) {
   if (isModelQuotaExhausted(cloudResult) || isModelQuotaExhausted(error)) return MODEL_QUOTA_EXHAUSTED_MESSAGE;
-  if (cloudResult?.message) return cloudResult.message;
+  if (cloudResult?.message) return formatRecognitionMessage(cloudResult.message);
   const message = `${error?.errMsg || error?.message || ''}`;
   if (message.includes('data exceed max size')) return '图片数据过大，请重新拍摄后再试';
   const cloudMessage = getReportCloudFailureMessage(error);
   if (cloudMessage) return cloudMessage;
-  if (message.includes('OCR_GATEWAY_ERROR') || message.includes('后端无响应')) return 'OCR 服务暂时不可用，请稍后再试';
-  if (message.includes('OCR_BUSY') || message.includes('繁忙')) return 'OCR 服务正在处理其他请求，请稍后再试';
-  if (message.includes('OCR_NOT_ALLOWED')) return '拍照识别功能调试中，暂未对当前用户开放';
+  if (message.includes('OCR_GATEWAY_ERROR') || message.includes('后端无响应')) return '解析服务暂时不可用，请稍后再试';
+  if (message.includes('OCR_BUSY') || message.includes('繁忙')) return '解析服务正在处理其他请求，请稍后再试';
+  if (message.includes('OCR_NOT_ALLOWED')) return '报告扩展录入暂未对当前用户开放';
   if (message.includes('识别超时') || message.includes('timeout') || message.includes('timed out')) return '识别超时，请稍后重试或手动填写';
-  return message || '识别失败，请重新拍摄后再试';
+  return formatRecognitionMessage(message) || '自动识别失败，请重新拍摄后再试';
 }
 
 // 预览与填写页共用同一条识别链路；失效请求只清理临时文件，不再交付结果。

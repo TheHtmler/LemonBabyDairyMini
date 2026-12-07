@@ -72,7 +72,7 @@ test('app.json and profile menu exclude removed custom OCR demo page', () => {
   assert.equal(demoItem, undefined);
 });
 
-test('developer profile menu exposes unified developer config hub', () => {
+test('个人页由系统配置入口统一访问管理员页面', () => {
   const appConfig = JSON.parse(
     fs.readFileSync(
       path.resolve(__dirname, '../miniprogram/app.json'),
@@ -85,14 +85,14 @@ test('developer profile menu exposes unified developer config hub', () => {
     (item) => item.path === '/pkg-misc/developer-config/index'
   );
   const ocrItem = getProfileMenuItems(page).find(
-    (item) => item.path === '/pkg-misc/ocr-access-settings/index'
+    (item) => item.path === '/pkg-misc/feature-whitelist-settings/index'
   );
   const noticeItem = getProfileMenuItems(page).find(
     (item) => item.path === '/pkg-misc/notice-settings/index'
   );
 
   assert.ok(miscPages.includes('developer-config/index'));
-  assert.equal(hubItem?.showForDeveloper, true);
+  assert.equal(hubItem?.showForAdminConfig, true);
   assert.equal(ocrItem, undefined);
   assert.equal(noticeItem, undefined);
 });

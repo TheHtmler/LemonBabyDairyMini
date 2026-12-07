@@ -1,5 +1,6 @@
 const { handleError } = require('../../utils/index');
 const { registerAdminPage } = require('../../utils/adminPageAccess');
+const { formatRecognitionMessage } = require('../../utils/recognitionErrors');
 
 function splitOpenids(text = '') {
   return Array.from(new Set(
@@ -23,12 +24,13 @@ function formatDateTime(value) {
 }
 
 registerAdminPage('ocr-access', {
+  adminTitle: '功能白名单',
   data: {
     loading: true,
     saving: false,
     scope: 'whitelist',
     allowOpenidsText: '',
-    message: '拍照识别功能调试中，仅对白名单用户开放',
+    message: '报告扩展录入仅对白名单用户开放',
     currentOpenid: '',
     updatedAtText: '尚未保存',
     updatedByText: ''
@@ -43,7 +45,7 @@ registerAdminPage('ocr-access', {
       await this.loadConfig();
     } catch (error) {
       this.setData({ loading: false });
-      handleError(error, { title: '加载 OCR 配置失败' });
+      handleError(error, { title: '加载白名单失败' });
     }
   },
 
@@ -53,7 +55,7 @@ registerAdminPage('ocr-access', {
       data
     });
     if (!res?.result?.ok) {
-      throw new Error(res?.result?.message || 'OCR 配置操作失败');
+      throw new Error(formatRecognitionMessage(res?.result?.message) || '白名单操作失败');
     }
     return res.result;
   },
@@ -118,7 +120,7 @@ registerAdminPage('ocr-access', {
         icon: 'success'
       });
     } catch (error) {
-      handleError(error, { title: error?.message || '保存 OCR 配置失败' });
+      handleError(error, { title: formatRecognitionMessage(error?.message) || '保存白名单失败' });
     } finally {
       this.setData({ saving: false });
     }

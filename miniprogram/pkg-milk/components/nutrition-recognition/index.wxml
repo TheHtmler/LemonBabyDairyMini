@@ -97,12 +97,12 @@
             </view>
             <view class="preview-highlights">
               <view class="preview-highlight highlight-energy">
-                <view class="nutrient-label-line"><text class="highlight-label">热量</text><text wx:if="{{previewCalories.isEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view>
+                <view class="nutrient-label-line"><text class="highlight-label">热量</text><text wx:if="{{previewCalories.isEstimate}}" class="nutrition-estimate-tag">参考估算</text></view>
                 <view class="highlight-reading"><text class="highlight-value {{previewCalories.hasValue ? '' : 'unrecognized'}}">{{previewCalories.value}}</text><text class="highlight-unit" wx:if="{{previewCalories.hasValue}}">{{previewCalories.unit}}</text></view>
                 <text class="nutrient-note" wx:if="{{previewCalories.note}}">{{previewCalories.note}}</text>
               </view>
               <view class="preview-highlight highlight-protein">
-                <view class="nutrient-label-line"><text class="highlight-label">蛋白质</text><text wx:if="{{previewProtein.isEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view>
+                <view class="nutrient-label-line"><text class="highlight-label">蛋白质</text><text wx:if="{{previewProtein.isEstimate}}" class="nutrition-estimate-tag">参考估算</text></view>
                 <view class="highlight-reading"><text class="highlight-value {{previewProtein.hasValue ? '' : 'unrecognized'}}">{{previewProtein.value}}</text><text class="highlight-unit" wx:if="{{previewProtein.hasValue}}">{{previewProtein.unit}}</text></view>
                 <text class="protein-type" wx:if="{{previewProteinType}}">{{previewProteinType}}</text>
                 <text class="nutrient-note" wx:if="{{previewProtein.note}}">{{previewProtein.note}}</text>
@@ -110,13 +110,13 @@
             </view>
             <view class="preview-macros">
               <view class="macro-item" wx:for="{{previewMacros}}" wx:key="path">
-                <view class="nutrient-label-line macro-label-line"><text class="macro-label">{{item.label}}</text><text wx:if="{{item.isEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view>
+                <view class="nutrient-label-line macro-label-line"><text class="macro-label">{{item.label}}</text><text wx:if="{{item.isEstimate}}" class="nutrition-estimate-tag">参考估算</text></view>
                 <view class="macro-reading"><text class="macro-value {{item.hasValue ? '' : 'unrecognized'}}">{{item.value}}</text><text class="macro-unit" wx:if="{{item.hasValue}}">{{item.unit}}</text></view>
                 <text class="nutrient-note" wx:if="{{item.note}}">{{item.note}}</text>
               </view>
             </view>
             <view class="preview-extras">
-              <view class="extra-item" wx:for="{{previewExtras}}" wx:key="path"><view class="nutrient-label-line extra-label-line"><text class="extra-label">{{item.label}}</text><text wx:if="{{item.isEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view><text class="extra-reading {{item.hasValue ? '' : 'unrecognized'}}">{{item.value}}{{item.unit}}</text><text class="nutrient-note" wx:if="{{item.note}}">{{item.note}}</text></view>
+              <view class="extra-item" wx:for="{{previewExtras}}" wx:key="path"><view class="nutrient-label-line extra-label-line"><text class="extra-label">{{item.label}}</text><text wx:if="{{item.isEstimate}}" class="nutrition-estimate-tag">参考估算</text></view><text class="extra-reading {{item.hasValue ? '' : 'unrecognized'}}">{{item.value}}{{item.unit}}</text><text class="nutrient-note" wx:if="{{item.note}}">{{item.note}}</text></view>
             </view>
             <view class="preview-actions" wx:if="{{canEstimate}}">
               <button class="text-button" catchtap="onRequestEstimate" disabled="{{busy || pendingSave}}">{{estimateButtonText}}</button>
@@ -193,7 +193,7 @@
                     <view class="nutrient-input-line">
                       <view class="input input-loading" wx:if="{{item.loading}}"><view class="skeleton-value"></view><view class="spinner"></view></view>
                       <input adjust-position="{{false}}" bindkeyboardheightchange="onKeyboardHeight" bindconfirm="useResults" cursor-spacing="24" wx:else class="input" type="digit" value="{{item.value}}" placeholder="{{item.validationIssue ? '待核对' : '必填'}}" aria-label="{{item.label}} {{item.unit}}" data-field="{{item.path}}" bindinput="onDialogInput" disabled="{{busy || pendingSave}}" />
-                      <text wx:if="{{!item.loading && !item.validationIssue && item.value !== '' && item.source === 'model_estimate'}}" class="nutrition-estimate-tag">AI 估算</text>
+                      <text wx:if="{{!item.loading && !item.validationIssue && item.value !== '' && item.source === 'model_estimate'}}" class="nutrition-estimate-tag">参考估算</text>
                     </view>
                     <text class="field-error" wx:if="{{invalidField === item.path}}" role="alert">{{fieldError}}</text>
                     <text class="field-hint" wx:if="{{item.value === '' && item.labelValue !== ''}}">标签：{{item.labelValue}} {{item.unit}} · 基准待确认</text>
@@ -254,7 +254,7 @@
               <view class="nutrient-input-line">
                 <view class="input input-loading" wx:if="{{item.loading}}"><view class="skeleton-value"></view><view class="spinner"></view></view>
                 <input adjust-position="{{false}}" bindkeyboardheightchange="onKeyboardHeight" bindconfirm="useResults" cursor-spacing="24" wx:else class="input" type="digit" value="{{item.value}}" placeholder="{{item.validationIssue ? '待核对' : '选填'}}" aria-label="{{item.label}} {{item.unit}}" data-field="{{item.path}}" bindinput="onDialogInput" disabled="{{busy || pendingSave}}" />
-                <text wx:if="{{!item.loading && !item.validationIssue && item.value !== '' && item.source === 'model_estimate'}}" class="nutrition-estimate-tag">AI 估算</text>
+                <text wx:if="{{!item.loading && !item.validationIssue && item.value !== '' && item.source === 'model_estimate'}}" class="nutrition-estimate-tag">参考估算</text>
               </view>
               <text class="field-error" wx:if="{{invalidField === item.path}}" role="alert">{{fieldError}}</text>
               <text class="field-hint" wx:if="{{item.value === '' && item.labelValue !== ''}}">标签：{{item.labelValue}} {{item.unit}} · 基准待确认</text>
@@ -302,8 +302,8 @@
           <block wx:else>
             <view wx:for="{{duplicateComparison.rows}}" wx:key="path" class="comparison-row" role="row">
               <view class="comparison-nutrient" role="rowheader"><text>{{item.label}}</text><text class="comparison-source">{{item.unit}}</text></view>
-              <view class="comparison-reading comparison-existing" role="cell"><view class="comparison-value-line"><text class="comparison-number">{{item.previous}}</text><text wx:if="{{item.previousIsEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view><text wx:if="{{item.previousSource && !item.previousIsEstimate}}" class="comparison-source">{{item.previousSource}}</text></view>
-              <view class="comparison-reading comparison-current {{item.changed ? 'comparison-changed' : ''}}" role="cell"><view class="comparison-value-line"><text class="comparison-number">{{item.current}}</text><text wx:if="{{item.currentIsEstimate}}" class="nutrition-estimate-tag">AI 估算</text></view><text wx:if="{{item.currentSource && !item.currentIsEstimate}}" class="comparison-source">{{item.currentSource}}</text></view>
+              <view class="comparison-reading comparison-existing" role="cell"><view class="comparison-value-line"><text class="comparison-number">{{item.previous}}</text><text wx:if="{{item.previousIsEstimate}}" class="nutrition-estimate-tag">参考估算</text></view><text wx:if="{{item.previousSource && !item.previousIsEstimate}}" class="comparison-source">{{item.previousSource}}</text></view>
+              <view class="comparison-reading comparison-current {{item.changed ? 'comparison-changed' : ''}}" role="cell"><view class="comparison-value-line"><text class="comparison-number">{{item.current}}</text><text wx:if="{{item.currentIsEstimate}}" class="nutrition-estimate-tag">参考估算</text></view><text wx:if="{{item.currentSource && !item.currentIsEstimate}}" class="comparison-source">{{item.currentSource}}</text></view>
             </view>
           </block>
         </view>

@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ReportRepository = require('../miniprogram/models/reportRepository');
+const { MODEL_QUOTA_EXHAUSTED_MESSAGE, isModelQuotaExhausted } = require('../miniprogram/utils/recognitionErrors');
+const { normalizeCloudServiceError } = require('../miniprogram/utils/cloudServiceError');
 
 function loadAddReportHelpers() {
   loadAddReportPage();
@@ -367,7 +369,7 @@ test('getOcrFailureMessage maps missing deploy, timeout and cloud result errors'
 
   assert.match(
     page.getOcrFailureMessage.call(instance, { errMsg: 'cloud.callFunction:fail -501000 FUNCTION_NOT_FOUND' }),
-    /recognizeReportCustom/
+    /未找到报告识别函数/
   );
   assert.match(
     page.getOcrFailureMessage.call(instance, { message: '识别超时，请稍后重试或手动填写' }),
@@ -375,8 +377,20 @@ test('getOcrFailureMessage maps missing deploy, timeout and cloud result errors'
   );
   assert.equal(
     page.getOcrFailureMessage.call(instance, {}, { message: 'OCR 服务未就绪' }),
-    'OCR 服务未就绪'
+    '解析服务未就绪'
   );
+  const legacy = { message: '识别失败，模型额度用完，请给管理员发送反馈申请' };
+  const quotaMessage = page.getOcrFailureMessage.call(instance, {}, legacy);
+  assert.equal(quotaMessage, MODEL_QUOTA_EXHAUSTED_MESSAGE);
+  assert.match(quotaMessage, /服务额度已用完.*发送反馈/);
+  assert.equal(isModelQuotaExhausted(quotaMessage), true);
+  assert.equal(isModelQuotaExhausted({ code: 'DAILY_LIMIT' }), false);
+  const searchError = normalizeCloudServiceError({ code: 'MODEL_TIMEOUT', message: '智能解析已超时' });
+  assert.equal(searchError.code, 'MODEL_TIMEOUT');
+  assert.equal(searchError.message, '解析服务已超时');
+  const estimateError = normalizeCloudServiceError({ code: 'INVALID_MODEL_RESULT', message: 'AI估算的食材身份不一致' }, 'scan');
+  assert.equal(estimateError.code, 'INVALID_MODEL_RESULT');
+  assert.equal(estimateError.message, '参考估算的食材身份不一致');
 });
 
 test('onRecognizeReportPhoto silently returns when the user cancels media selection', async () => {

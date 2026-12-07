@@ -107,7 +107,7 @@ Page({
     try {
       const access = await getReportOcrAccess(this._context.babyUid);
       if (!isCurrent()) return;
-      if (!access.available) throw Object.assign(new Error(access.message || '报告识别暂未开放'), { code: access.reasonCode });
+      if (!access.available) throw Object.assign(new Error(access.message || '报告自动识别暂未开放'), { code: access.reasonCode });
       tasks.forEach(page => { page.status = 'recognizing'; page.error = ''; });
       this.refreshResults();
       const result = await recognizeReportPhotos({ photos: tasks.map(page => page.photo),

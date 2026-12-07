@@ -4,7 +4,8 @@ const { FIELDS, UNITS, REQUIRED, number, convertBasis, searchText, normalizeCate
   normalizeClassification, classificationIdentityKey, matchCategory, recommendCategories, estimateEligibility,
   identityRequirement, isGenericIdentity } = require('./lib/core/index.js');
 const { FIELD_NAMES, isBlank, formatNutritionValue } = require('../../../utils/nutritionComparison');
-const SOURCE_NAMES = { label: '包装标签', reference: '营养参考', model_estimate: 'AI估算', manual: '手填' };
+const { formatRecognitionMessage } = require('../../../utils/recognitionErrors');
+const SOURCE_NAMES = { label: '包装标签', reference: '营养参考', model_estimate: '参考估算', manual: '手填' };
 const FORM_FIELDS = ['name', 'category', 'categoryLevel2', 'unit', 'baseQuantity', 'proteinTypeIndex', 'proteinComposition', 'image', 'images'];
 
 function formKey(draft = {}, mode) {
@@ -56,8 +57,9 @@ function getEstimateEligibility(state, identity = state.identity) {
     (!selectedProtein && state.proteinSuggestion && state.proteinSuggestion.special));
   if (specialProtein) return { eligible: false, fields: [], requiredInput: '',
     reason: '特殊蛋白需核对标签或产品资料，缺少的指标可手填。' };
-  return estimateEligibility({ mode: state.mode, identity, observation: state.result && state.result.observation,
+  const eligibility = estimateEligibility({ mode: state.mode, identity, observation: state.result && state.result.observation,
     reference: state.reference, basis: targetBasis(state), identityConfirmation: state.identityConfirmation });
+  return { ...eligibility, reason: formatRecognitionMessage(eligibility.reason) };
 }
 
 function getIdentityRequirement(state, identity = state.identity) {
