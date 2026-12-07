@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('crypto');
+const { cloudStorageKey, registerMediaAssetBestEffort, bumpBabyMediaRevisionBestEffort } = require('./lib/mediaSync');
 const COLLECTIONS = ['baby_reports_v2', 'baby_reports'];
 const MAX_PHOTOS = 6;
 
@@ -15,13 +16,10 @@ async function assertBabyAccess(db, openid, babyUid) {
 }
 
 function validOriginal(fileID, babyUid, env) {
-  if (typeof fileID !== 'string') return false;
-  try {
-    const url = new URL(fileID);
-    return url.protocol === 'cloud:' && (url.host === env || url.host.startsWith(env + '.'))
-      && !url.search && !url.hash && !url.username && !url.password
-      && new RegExp('^/report_originals/' + babyUid + '/[A-Za-z0-9_-]{1,128}/[a-f0-9]{32}\\.jpg$').test(url.pathname);
-  } catch (_) { return false; }
+  const key = cloudStorageKey(fileID, env);
+  const path = new RegExp('^(?:report_originals/' + babyUid + '/[A-Za-z0-9_-]{1,128}|creator-media/' +
+    babyUid + '/report-original)/[a-f0-9]{32}\\.jpg$');
+  return path.test(key);
 }
 
 async function storedReport(db, event) {
@@ -35,7 +33,7 @@ async function storedReport(db, event) {
 }
 
 // 原图操作只校验资料权限，不消耗识别次数，也不依赖 OCR 模型状态。
-async function handleOriginalImages({ event, cloud, db, openid, env }) {
+async function handleOriginalImages({ event, cloud, db, openid, env, mediaDb = db }) {
   await assertBabyAccess(db, openid, event.babyUid);
   const enabled = process.env.REPORT_ORIGINALS_ENABLED === 'true';
   if (event.action === 'originalsCapabilities') return { ok: true, enabled };
@@ -46,20 +44,50 @@ async function handleOriginalImages({ event, cloud, db, openid, env }) {
       `report_originals/${event.babyUid}/${openid}/${crypto.randomBytes(16).toString('hex')}.jpg`) };
   }
   const report = await storedReport(db, event);
-  const files = report.originalImages || [];
-  if (!Array.isArray(files) || files.length > MAX_PHOTOS || files.some(id => !validOriginal(id, event.babyUid, env))) {
-    fail('INVALID_INPUT', '原报告附件信息异常，请联系管理员');
+  const files = Array.isArray(report.originalImages) ? report.originalImages : [];
+  const validFiles = files.filter(id => validOriginal(id, event.babyUid, env));
+  if (validFiles.length !== files.length || (!Array.isArray(report.originalImages) && report.originalImages)) {
+    console.warn('[report-originals] 跳过无效附件');
   }
-  const fileList = [...new Set(files)];
+  const fileList = [...new Set(validFiles)];
+  if (event.action === 'registerOriginals') {
+    // 只登记已经上传且写入本宝宝报告的引用，准备路径时文件尚不存在。
+    const supplied = Array.isArray(event.fileIDs) ? event.fileIDs.slice(0, MAX_PHOTOS) : [];
+    const saved = fileList.filter(fileID => supplied.includes(fileID));
+    if (saved.length) await Promise.all([
+      bumpBabyMediaRevisionBestEffort(mediaDb, event.babyUid),
+      ...saved.map(fileID => registerMediaAssetBestEffort(mediaDb, {
+        fileID, env, bizType: 'report_original', scope: 'family', babyUid: event.babyUid
+      }))
+    ]);
+    return { ok: true };
+  }
   if (event.action === 'getOriginals') {
-    if (!fileList.length) return { ok: true, urls: [] };
-    const result = await cloud.getTempFileURL({ fileList: fileList.map(fileID => ({ fileID, maxAge: 600 })) });
-    if (result.fileList?.length !== fileList.length || result.fileList.some(file => file.status !== 0 || !file.tempFileURL)) {
-      fail('DOWNLOAD_FAILED', '部分原报告暂时无法读取，请稍后重试');
+    const urls = [];
+    // 历史数据可能超出原图上限，按批签发，按原始顺序保留成功条目。
+    for (let offset = 0; offset < fileList.length; offset += MAX_PHOTOS) {
+      const batch = fileList.slice(offset, offset + MAX_PHOTOS);
+      const request = fileIDs => cloud.getTempFileURL({ fileList: fileIDs.map(fileID => ({ fileID, maxAge: 600 })) });
+      let signedFiles;
+      try {
+        signedFiles = (await request(batch)).fileList || [];
+      } catch (_) {
+        // 云存储也可能拒绝整批，逐项重试才能保留其余可用原图。
+        const retried = await Promise.allSettled(batch.map(fileID => request([fileID])));
+        signedFiles = retried.flatMap(result => result.status === 'fulfilled' ? (result.value.fileList || []) : []);
+      }
+      const signed = new Map(signedFiles.filter(file => file.status === 0 && file.tempFileURL)
+        .map(file => [file.fileID, file.tempFileURL]));
+      if (signed.size < batch.length) console.warn('[report-originals] 跳过无法签发的附件');
+      for (const fileID of batch) if (signed.has(fileID)) urls.push(signed.get(fileID));
     }
-    return { ok: true, urls: result.fileList.map(file => file.tempFileURL) };
+    return { ok: true, urls };
   }
   if (event.action === 'deleteReportWithOriginals') {
+    if ((report.originalImages && !Array.isArray(report.originalImages)) ||
+        files.length > MAX_PHOTOS || validFiles.length !== files.length) {
+      fail('INVALID_INPUT', '原报告附件信息异常，请联系管理员');
+    }
     // 先检查全部删除结果，再移除记录；失败仍有报告引用可再次重试，避免留下无人管理的原图。
     if (fileList.length) {
       const result = await cloud.deleteFile({ fileList });

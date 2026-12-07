@@ -308,6 +308,12 @@ async function getHistoricalRanges(babyUid, reportType) {
   }, {});
 }
 
+function syncReportOriginals(babyUid, reportId, collection, fileIDs) {
+  if (!reportId || !fileIDs.length) return;
+  callOriginals({ action: 'registerOriginals', babyUid, reportId, collection, fileIDs })
+    .catch(() => console.warn('[report-originals] 同步未完成'));
+}
+
 async function saveReport({ mode = 'add', reportId = '', babyUid, reportDate, reportType, labName = '', indicators, originalImages }) {
   const db = getDb();
   const normalizedDate = reportDate instanceof Date ? reportDate : new Date(reportDate);
@@ -330,12 +336,15 @@ async function saveReport({ mode = 'add', reportId = '', babyUid, reportDate, re
         createdAt: existing.createdAt || new Date()
       });
 
-      return db.collection(COLLECTIONS.LEGACY).doc(reportId).update({
+      const result = await db.collection(COLLECTIONS.LEGACY).doc(reportId).update({
         data: {
           ...legacyPayload,
           updatedAt: db.serverDate()
         }
       });
+      syncReportOriginals(babyUid, reportId, COLLECTIONS.LEGACY,
+        retainedImages.filter(id => !existing.originalImages?.includes(id)));
+      return result;
     }
 
     const v2Payload = buildV2ReportDocument({
@@ -349,12 +358,15 @@ async function saveReport({ mode = 'add', reportId = '', babyUid, reportDate, re
       createdAt: existing?.createdAt || new Date()
     });
 
-    return db.collection(COLLECTIONS.PRIMARY).doc(reportId).update({
+    const result = await db.collection(COLLECTIONS.PRIMARY).doc(reportId).update({
       data: {
         ...v2Payload,
         updatedAt: db.serverDate()
       }
     });
+    syncReportOriginals(babyUid, reportId, COLLECTIONS.PRIMARY,
+      retainedImages.filter(id => !existing.originalImages?.includes(id)));
+    return result;
   }
 
   const v2Payload = buildV2ReportDocument({
@@ -367,9 +379,9 @@ async function saveReport({ mode = 'add', reportId = '', babyUid, reportDate, re
   });
 
   try {
-    return await db.collection(COLLECTIONS.PRIMARY).add({
-      data: v2Payload
-    });
+    const result = await db.collection(COLLECTIONS.PRIMARY).add({ data: v2Payload });
+    syncReportOriginals(babyUid, result._id, COLLECTIONS.PRIMARY, originalImages || []);
+    return result;
   } catch (error) {
     if (!isMissingCollectionError(error)) {
       throw error;
@@ -384,9 +396,9 @@ async function saveReport({ mode = 'add', reportId = '', babyUid, reportDate, re
       indicators
     });
 
-    return db.collection(COLLECTIONS.LEGACY).add({
-      data: legacyPayload
-    });
+    const result = await db.collection(COLLECTIONS.LEGACY).add({ data: legacyPayload });
+    syncReportOriginals(babyUid, result._id, COLLECTIONS.LEGACY, originalImages || []);
+    return result;
   }
 }
 

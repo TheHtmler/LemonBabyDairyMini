@@ -62,10 +62,23 @@ Page({
 
   onShow() {
     if (this.app && !this.isCreateMode()) {
-      this.loadBabyInfo();
+      this.refreshBabyAvatar();
       const syncPanel = this.selectComponent('#syncPanel');
       if (syncPanel) syncPanel.refresh();
     }
+  },
+
+  async refreshBabyAvatar() {
+    const babyUid = this.data.babyInfo.babyUid;
+    if (!babyUid || this.data.uploadingAvatar || this.data.isFormSubmitting || this.data.pendingAvatarPath) return;
+    const remote = await this.app.refreshBabyMedia();
+    if (remote?.babyUid !== babyUid || this.data.babyInfo.babyUid !== babyUid ||
+        this.data.uploadingAvatar || this.data.isFormSubmitting || this.data.pendingAvatarPath) return;
+    this.setData({
+      'babyInfo.avatarUrl': remote.avatarUrl || this.data.defaultAvatarUrl,
+      'babyInfo.avatarFileId': remote.avatarFileId || '',
+      'babyInfo.mediaRevision': remote.mediaRevision || 0
+    });
   },
 
   isCreateMode() {
@@ -253,6 +266,7 @@ Page({
             notes: babyInfo.notes || '',
             avatarUrl: babyInfo.avatarUrl || this.data.defaultAvatarUrl,
             avatarFileId: babyInfo.avatarFileId || '',
+            mediaRevision: babyInfo.mediaRevision || 0,
             babyUid: babyInfo.babyUid || ''
           },
           genderIndex: indexes.genderIndex,
@@ -528,11 +542,13 @@ Page({
       // 此刻才有了 babyUid，随表单一起上传落库；上传失败则回退默认头像，不阻塞保存。
       let avatarUrl = this.data.babyInfo.avatarUrl || this.data.defaultAvatarUrl;
       let avatarFileId = this.data.babyInfo.avatarFileId || '';
+      let newAvatar = false;
       if (this.data.pendingAvatarPath) {
         try {
           const uploaded = await this.uploadAvatarFile(this.data.pendingAvatarPath, babyUid);
           avatarUrl = uploaded.avatarUrl;
           avatarFileId = uploaded.avatarFileId;
+          newAvatar = true;
           this.writeAvatarCache(babyUid, avatarUrl, avatarFileId);
         } catch (avatarErr) {
           if (avatarErr && (avatarErr.code === 'AVATAR_SECURITY_RISK' || avatarErr.code === 'AVATAR_SECURITY_CHECK_FAILED')) {
@@ -569,10 +585,16 @@ Page({
       }).get();
 
       if (res.data && res.data.length > 0) {
-        // 更新现有记录
-        await db.collection('baby_info').doc(res.data[0]._id).update({
-          data: babyInfo
-        });
+        const profile = { ...babyInfo };
+        if (!newAvatar) {
+          // 保存常规资料时保留其他端刚更新的头像。
+          delete profile.avatarFileId;
+          delete profile.avatarUrl;
+          avatarFileId = res.data[0].avatarFileId || '';
+          avatarUrl = res.data[0].avatarUrl || this.data.defaultAvatarUrl;
+          Object.assign(babyInfo, { avatarFileId, avatarUrl, mediaRevision: res.data[0].mediaRevision || 0 });
+        }
+        await db.collection('baby_info').doc(res.data[0]._id).update({ data: profile });
         console.log('更新宝宝信息成功');
       } else {
         // 创建新记录
@@ -652,6 +674,14 @@ Page({
           wx.setStorageSync('baby_uid', babyUid);
           this.app.globalData.babyUid = babyUid;
         }
+      }
+
+      if (newAvatar && avatarFileId) {
+        Promise.resolve().then(async () => {
+          const response = await wx.cloud.callFunction({ name: 'updateBabyAvatar',
+            data: { action: 'registerAvatar', babyUid, avatarFileId } });
+          if (!response?.result?.ok) console.warn('[baby-avatar] 同步未完成');
+        }).catch(() => console.warn('[baby-avatar] 同步未完成'));
       }
 
       // 设置宝宝信息已完成标志

@@ -57,6 +57,18 @@ function foodDedupKey(food = {}) {
   return `name:${String(food.name || '').trim()}|${String(food.category || '').trim()}`;
 }
 
+function isPrivateImage(fileID) {
+  if (typeof fileID !== 'string') return false;
+  const path = fileID.trim().replace(/^cloud:\/\/[^/]+\//i, '');
+  return /^(?:creator-media|recipe_covers)\//i.test(path) ||
+    (/^food_images\//i.test(path) && !/^food_images\/system_food_/i.test(path));
+}
+
+function foodImages(food = {}) {
+  return [...new Set([...(Array.isArray(food.images) ? food.images : []), food.image]
+    .filter(image => typeof image === 'string' && image.trim()).map(image => image.trim()))];
+}
+
 function emptyCounts() {
   return { imported: 0, updated: 0, skipped: 0, failed: 0 };
 }
@@ -77,6 +89,12 @@ async function importFoods(db, sourceBabyUid, targetBabyUid, strategy = 'skip') 
     const key = foodDedupKey(food);
     const existing = targetByKey.get(key);
     const { _id, _openid, createdAt, updatedAt, ...fields } = food;
+    const sourceImages = foodImages(food);
+    const publicImages = sourceImages.filter(image => !isPrivateImage(image));
+    // 来源无可复制照片时保留目标自己的照片，并去除过去可能误复制的同一引用。
+    fields.images = publicImages.length ? publicImages : foodImages(existing).filter(image => !sourceImages.includes(image));
+    const preferredCover = String((publicImages.length ? food.image : existing?.image) || '').trim();
+    fields.image = fields.images.includes(preferredCover) ? preferredCover : fields.images[0] || '';
     if (existing) {
       if (food._id && existing._id) idMap.set(food._id, existing._id);
       if (strategy === 'overwrite') {
@@ -149,11 +167,14 @@ async function importRecipes(db, sourceBabyUid, targetBabyUid, foodIdMap, strate
       return { ...ingredient, foodId: mappedId };
     });
     const existing = targetByName.get(name);
+    const cover = recipe.coverImageFileId;
+    const coverImageFileId = cover && !isPrivateImage(cover) ? cover :
+      (existing?.coverImageFileId !== cover ? existing?.coverImageFileId || '' : '');
     if (existing) {
       if (strategy === 'overwrite') {
         try {
           // update 内部会保留目标食谱的 _id / usageCount / lastUsedAt，只刷新内容
-          const result = await RecipeModel.update(existing._id, { ...recipe, ingredients }, targetBabyUid);
+          const result = await RecipeModel.update(existing._id, { ...recipe, ingredients, coverImageFileId }, targetBabyUid);
           if (!result || result.success === false) {
             throw new Error((result && result.message) || '更新食谱失败');
           }
@@ -171,6 +192,7 @@ async function importRecipes(db, sourceBabyUid, targetBabyUid, foodIdMap, strate
       // RecipeModel.create 失败时返回 { success: false } 而不是抛异常，必须检查返回值
       const result = await RecipeModel.create({
         ...recipe,
+        coverImageFileId,
         babyUid: targetBabyUid,
         ingredients,
         // 使用统计属于来源宝宝的喂养历史，不能带到新宝宝（否则会显示"被用过 N 次"）

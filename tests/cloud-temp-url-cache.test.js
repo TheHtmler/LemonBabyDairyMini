@@ -118,7 +118,7 @@ test('powder / food / group qrcode resolvers use cloudTempUrlCache', () => {
   assert.match(groupQr, /resolveCloudTempUrls\(\[normalizedFileId\]\)/);
 });
 
-test('powder-management and meal-editor skip passive onShow image reloads', () => {
+test('奶粉管理和配餐编辑复用图片缓存，切回时仅在目录变化后重新加载', () => {
   const powderPage = fs.readFileSync(
     path.resolve(__dirname, '../miniprogram/pkg-milk/powder-management/index.js'),
     'utf8'
@@ -132,9 +132,8 @@ test('powder-management and meal-editor skip passive onShow image reloads', () =
     'utf8'
   );
 
-  const powderOnShow = powderPage.match(/async onShow\(\) \{[\s\S]*?\n  \},\n\n  markPowdersDirty/)[0];
-  assert.match(powderOnShow, /!this\._powdersDirty/);
-  assert.match(powderOnShow, /this\.data\.powders\.length > 0/);
+  const powderOnShow = powderPage.match(/async onShow\(\) \{[\s\S]*?\n  \},\n\n  async readPowderListVersion/)[0];
+  assert.match(powderOnShow, /this\._powdersDirty \|\| !version \|\| version\.key !== this\._powderVersion/);
   assert.match(powderPage, /resolvePowderImageUrls\(\[\s*\.\.\.\(systemPowders/);
 
   const mealOnShow = mealEditor.match(/async onShow\(\) \{[\s\S]*?\n  \},\n\n  async loadTargetContext/)[0];

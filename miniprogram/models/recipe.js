@@ -37,6 +37,8 @@ function getCollection() {
   return getDb().collection('recipe_catalog');
 }
 
+const { readCatalogStamp, invalidateRemovedMedia } = require('../utils/catalogMediaRefresh');
+
 function cacheKey(babyUid) {
   return `recipe_catalog_cache_${babyUid}`;
 }
@@ -515,6 +517,12 @@ class RecipeModel {
     }
   }
 
+  async readCatalogVersion(babyUid) {
+    try {
+      return await readCatalogStamp(this.collection.where({ babyUid: this.db.command.eq(babyUid) }));
+    } catch (_) { return null; }
+  }
+
   async listActiveByBaby(babyUid) {
     const app = typeof getApp === 'function' ? getApp() : null;
     console.log('[recipe] listActiveByBaby start', {
@@ -598,6 +606,7 @@ class RecipeModel {
 
       // 云查询成功（含空列表）以云端为准，并覆盖本地缓存，避免控制台已删本地仍显示
       if (!remoteError) {
+        invalidateRemovedMedia(cached, remote);
         writeRecipeCache(babyUid, remote);
         console.log('[recipe] listActiveByBaby return remote', {
           count: remote.length,

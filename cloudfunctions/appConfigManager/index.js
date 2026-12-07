@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk');
+const { cloudStorageKey, registerMediaAssetBestEffort } = require('./lib/mediaSync');
 const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -27,13 +28,14 @@ async function getGroupQrcodeConfig() {
   };
 }
 
-async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '') {
+async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '', env) {
   const nextConfig = normalizeGroupQrcodeConfig({
     fileId: event.fileId
   });
   if (!nextConfig.fileId) {
     throw new Error('缺少群二维码文件');
   }
+  if (!cloudStorageKey(nextConfig.fileId, env)) throw new Error('群二维码须为当前云环境的云存储文件');
 
   const existing = await getGroupQrcodeConfig();
   const data = {
@@ -48,6 +50,9 @@ async function updateGroupQrcodeConfig(event = {}, operatorOpenid = '') {
     await db.collection(APP_CONFIG_COLLECTION).add({ data });
   }
 
+  await registerMediaAssetBestEffort(db, {
+    fileID: nextConfig.fileId, env, bizType: 'group_qrcode', scope: 'public'
+  });
   return await getGroupQrcodeConfig();
 }
 
@@ -70,7 +75,7 @@ async function clearGroupQrcodeConfig(operatorOpenid = '') {
 }
 
 exports.main = async (event = {}) => {
-  const { OPENID } = cloud.getWXContext();
+  const { OPENID, ENV } = cloud.getWXContext();
   const action = event.action || 'getGroupQrcode';
 
   if (!OPENID) {
@@ -101,7 +106,7 @@ exports.main = async (event = {}) => {
     if (action === 'updateGroupQrcode') {
       return {
         ok: true,
-        config: await updateGroupQrcodeConfig(event, OPENID)
+        config: await updateGroupQrcodeConfig(event, OPENID, ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE)
       };
     }
     if (action === 'clearGroupQrcode') {

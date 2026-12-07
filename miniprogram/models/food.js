@@ -3,6 +3,7 @@ const { invalidateSearchForBaby } = require('../utils/searchSession');
 // 食物数据模型，支持自定义食物库与营养计算
 const SystemFoodIndex = require('../utils/systemFoodIndex');
 const { normalizeFoodNutritionValues, reconcileFoodNutritionForWrite } = require('../utils/nutritionProvenance');
+const { readCatalogStamp } = require('../utils/catalogMediaRefresh');
 const { stableHash } = require('../utils/nutritionHash');
 const db = wx.cloud.database();
 const _ = db.command;
@@ -48,6 +49,7 @@ class FoodModel {
       const userFoods = await userFoodsPromise;
       return this._mergeAndFormatFoods(systemFoods, userFoods);
     } catch (error) {
+      if (options.throwOnError) throw error;
       console.error('获取食物列表失败:', error);
       return [];
     }
@@ -80,6 +82,14 @@ class FoodModel {
       console.warn('读取系统食物本地索引失败:', error);
       return [];
     }
+  }
+
+  readUserCatalogStamp(babyUid) {
+    if (!babyUid) return Promise.resolve('');
+    return readCatalogStamp(this.collection.where(_.or([
+      { babyUid: _.eq(babyUid) },
+      { sharedBabyUids: _.in([babyUid]) }
+    ])));
   }
 
   async _getUserFoods(babyUid) {

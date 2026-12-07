@@ -79,9 +79,9 @@ exports.main = async (event = {}) => {
   const { OPENID } = cloud.getWXContext();
   let reservation; let db; let dispatched = false; let output; let temporaryFileIDs = [];
   try {
-    if (['originalsCapabilities', 'prepareOriginals', 'getOriginals', 'deleteReportWithOriginals'].includes(action)) {
+    if (['originalsCapabilities', 'prepareOriginals', 'registerOriginals', 'getOriginals', 'deleteReportWithOriginals'].includes(action)) {
       const env = cloud.getWXContext().ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE;
-      return await handleOriginalImages({ event, cloud, db: modelDatabase(), openid: OPENID, env });
+      return await handleOriginalImages({ event, cloud, db: modelDatabase(), mediaDb: accessDb, openid: OPENID, env });
     }
     if (action === 'getDailyLimit') {
       if (!OPENID) return { ok: false, code: 'FORBIDDEN', message: '请先登录' };

@@ -384,6 +384,7 @@ function searchSystemFoodIndex(index = [], keyword = '', options = {}) {
 
 module.exports = {
   getSystemFoodIndex,
+  getRemoteMeta,
   markSystemFoodIndexStale,
   hasLocalIndex,
   searchSystemFoodIndex,

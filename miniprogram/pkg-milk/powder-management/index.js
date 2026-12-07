@@ -17,6 +17,7 @@ const {
   buildCategoryBadgeStyle
 } = require('../../utils/formulaPowderUtils');
 const { waitForAppInitialization, getBabyUid, handleError } = require('../../utils/index');
+const { readCatalogStamp, invalidateRemovedMedia } = require('../../utils/catalogMediaRefresh');
 const { pendingConfirmation } = require('../../utils/nutritionRecognition');
 
 const ACTIVE_POWDER_RENDER_BATCH = 30;
@@ -266,13 +267,28 @@ Page({
   },
 
   async onShow() {
-    // 列表已加载时，返回本页不强制重载；避免重复 getTempFileURL。
-    // 子页保存后可通过 powdersDirty 触发刷新。
-    if (this.data.powders.length > 0 && !this._powdersDirty) {
-      return;
-    }
-    this._powdersDirty = false;
-    await this.loadPowders({ keepScope: this.data.powders.length > 0 });
+    if (!this._powderLoaded || this._powderRefreshing || this.data.loading) return;
+    this._powderRefreshing = true;
+    try {
+      const babyUid = getBabyUid();
+      const version = await this.readPowderListVersion(babyUid);
+      if (babyUid === getBabyUid() && (this._powdersDirty || !version || version.key !== this._powderVersion)) {
+        this._powdersDirty = false;
+        await this.loadPowders({ keepScope: true, silent: true, version });
+      }
+    } finally { this._powderRefreshing = false; }
+  },
+
+  async readPowderListVersion(babyUid) {
+    try {
+      const db = wx.cloud.database();
+      const [system, user] = await Promise.all([
+        SystemPowderIndex.getRemoteMeta(),
+        babyUid ? readCatalogStamp(db.collection('milk_nutrition_profiles').where({ babyUid })) : ''
+      ]);
+      const systemVersion = system?.version || '';
+      return { key: JSON.stringify([babyUid, systemVersion, user]), systemVersion };
+    } catch (_) { return null; }
   },
 
   markPowdersDirty() {
@@ -301,10 +317,10 @@ Page({
 
   async loadPowders(options = {}) {
     try {
-      this.setData({ loading: true });
+      if (!options.silent) this.setData({ loading: true });
       await waitForAppInitialization();
-      const babyUid = this.data.babyUid || getBabyUid();
-      this.setData({ babyUid: babyUid || '' });
+      const babyUid = getBabyUid();
+      const checkedVersion = options.version === undefined ? await this.readPowderListVersion(babyUid) : options.version;
       this.loadLibraryUpdateHint(babyUid);
 
       let breastMilkSettings = {};
@@ -323,12 +339,19 @@ Page({
       ]);
       const powders = resolvedAll.map(enrichPowderItem);
 
+      if (getBabyUid() !== babyUid) return;
+      this.setData({ babyUid: babyUid || '' });
+      invalidateRemovedMedia(this.data.powders, powders);
       this.applyPowderList(powders, { ...options, breastMilkSettings });
+      this._powderLoaded = true;
+      this._powderVersion = checkedVersion && (!checkedVersion.systemVersion || checkedVersion.systemVersion === SystemPowderIndex.getLocalVersion())
+        ? checkedVersion.key : null;
     } catch (error) {
+      if (options.silent) return;
       console.error('加载奶粉数据失败:', error);
       wx.showToast({ title: '加载失败', icon: 'none' });
     } finally {
-      this.setData({ loading: false });
+      if (!options.silent) this.setData({ loading: false });
     }
   },
 

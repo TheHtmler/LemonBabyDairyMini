@@ -285,7 +285,7 @@ Page({
     this.refreshAdminAccess();
     this.loadAccessibleBabyCount();
     if (this.data.uploadingAvatar) return;
-    this.getBabyInfo();
+    this.getBabyInfo(false, true);
   },
 
   onUnload() {
@@ -352,7 +352,7 @@ Page({
   },
 
   // 获取宝宝信息
-  async getBabyInfo(force = false) {
+  async getBabyInfo(force = false, syncMedia = false) {
     if (!force && this.data.uploadingAvatar && this.data.latestAvatarUrl) {
       return;
     }
@@ -369,17 +369,23 @@ Page({
         return;
       }
 
-      const babyInfo = await app.getBabyInfo({
+      const request = this._babyInfoRequest = (this._babyInfoRequest || 0) + 1;
+      const refreshed = syncMedia ? await app.refreshBabyMedia() : null;
+      const babyInfo = refreshed || await app.getBabyInfo({
         forceDb: force,
         refreshAvatar: true,
         forceRefreshAvatar: force
       });
 
-      if (babyInfo && babyInfo.babyUid) {
+      if (request !== this._babyInfoRequest || (app.globalData.babyUid || wx.getStorageSync('baby_uid')) !== babyUid ||
+          (!force && this.data.uploadingAvatar)) return;
+      if (babyInfo && babyInfo.babyUid === babyUid) {
+        const sameAvatar = !refreshed && this.data.babyInfo?.babyUid === babyUid && this.data.babyInfo?.avatarFileId === babyInfo.avatarFileId;
         this.setData({
+          latestAvatarUrl: sameAvatar ? this.data.latestAvatarUrl : '',
           babyInfo: {
             ...babyInfo,
-            avatarUrl: this.data.latestAvatarUrl || babyInfo.avatarUrl || this.data.defaultAvatarUrl
+            avatarUrl: (sameAvatar && this.data.latestAvatarUrl) || babyInfo.avatarUrl || this.data.defaultAvatarUrl
           }
         });
       } else {

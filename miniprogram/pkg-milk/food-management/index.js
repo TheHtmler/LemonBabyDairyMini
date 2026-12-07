@@ -7,6 +7,8 @@ const SystemFoodIndex = require('../../utils/systemFoodIndex');
 const { normalizeCategoryName } = require('../components/nutrition-recognition/lib/core/classification');
 const { formatNutritionValue } = require('../../utils/nutritionComparison');
 const { chooseRecognitionImages, uploadFoodImages } = require('../../utils/nutritionRecognition');
+const { invalidateRemovedMedia } = require('../../utils/catalogMediaRefresh');
+const { invalidateFoodImage } = require('../../utils/foodImageCache');
 const { resolveCloudTempUrls } = require('../../utils/cloudTempUrlCache');
 const { waitForAppInitialization, getBabyUid, handleError } = require('../../utils/index');
 const { DEFAULT_CATEGORY_SUGGESTIONS } = require('../../config/foodCategories');
@@ -147,6 +149,25 @@ Page({
   async onShow() {
     await this.loadCustomCategories();
     this.loadLibraryUpdateHint();
+    if (!this._foodLoaded || this._foodRefreshing || this.data.loading) return;
+    this._foodRefreshing = true;
+    try {
+      const babyUid = getBabyUid();
+      const version = await this.readFoodListVersion(babyUid);
+      if (babyUid === getBabyUid() && (!version || version.key !== this._foodVersion)) {
+        await this.loadFoods({ silent: true, version });
+      }
+    } finally { this._foodRefreshing = false; }
+  },
+
+  async readFoodListVersion(babyUid) {
+    try {
+      const [system, user, baby] = await Promise.all([
+        SystemFoodIndex.getRemoteMeta(), FoodModel.readUserCatalogStamp(babyUid), app.refreshBabyMedia()
+      ]);
+      const systemVersion = system?.version || '';
+      return { key: JSON.stringify([babyUid, systemVersion, user, baby?.mediaRevision || 0]), systemVersion };
+    } catch (_) { return null; }
   },
 
   // 曾经从其他宝宝导入过数据时，检查来源宝宝的库是否有新变化，有则提示可再同步
@@ -170,19 +191,20 @@ Page({
     });
   },
 
-  async loadFoods() {
+  async loadFoods({ silent = false, version } = {}) {
     try {
       await waitForAppInitialization();
-      const isFirstSystemIndexLoad = !SystemFoodIndex.hasLocalIndex();
-      this.setData({
+      const isFirstSystemIndexLoad = !silent && !SystemFoodIndex.hasLocalIndex();
+      if (!silent) this.setData({
         loading: true,
         loadingTitle: isFirstSystemIndexLoad ? '正在同步系统食物库' : '加载中...',
         loadingHint: isFirstSystemIndexLoad ? '首次加载大量系统食物，可能需要十几秒，请耐心等候' : '',
         loadingProgressText: ''
       });
-      const babyUid = this.data.babyUid || getBabyUid();
-      this.setData({ babyUid: babyUid || '' });
+      const babyUid = getBabyUid();
+      const checkedVersion = version === undefined ? await this.readFoodListVersion(babyUid) : version;
       const foodsFromDb = await FoodModel.getAvailableFoods(babyUid, {
+        throwOnError: silent,
         onProgress: foods => {
           if (!isFirstSystemIndexLoad) return;
           this.setData({
@@ -192,15 +214,23 @@ Page({
           });
         }
       });
+      if (getBabyUid() !== babyUid) return;
+      this.setData({ babyUid: babyUid || '' });
+      invalidateRemovedMedia(this.data.foods, foodsFromDb, invalidateFoodImage);
       this.applyFoodList(foodsFromDb || []);
+      this._foodLoaded = true;
+      const localVersion = wx.getStorageSync(SystemFoodIndex.STORAGE_KEYS.version);
+      this._foodVersion = checkedVersion && (!checkedVersion.systemVersion || checkedVersion.systemVersion === localVersion)
+        ? checkedVersion.key : null;
     } catch (error) {
+      if (silent) return;
       console.error('加载食物数据失败:', error);
       wx.showToast({
         title: '加载失败',
         icon: 'none'
       });
     } finally {
-      this.setData({ loading: false });
+      if (!silent) this.setData({ loading: false });
     }
   },
 
@@ -759,7 +789,7 @@ Page({
       const paths = await chooseRecognitionImages({ count: 3 - this.data.formData.images.length });
       if (!active()) return;
       wx.showLoading({ title: '上传中...', mask: true });
-      const uploaded = await uploadFoodImages(paths, app.globalData.cloudEnvId);
+      const uploaded = await uploadFoodImages(paths, app.globalData.cloudEnvId, {}, { babyUid });
       if (!active()) return;
       const images = this.data.formData.images.concat(uploaded);
       this.setData({ 'formData.images': images, 'formData.image': this.data.formData.image || images[0],
@@ -1045,15 +1075,27 @@ Page({
       const newFood = this.prepareFoodPayload(babyUid);
 
       const editingId = this.data.editingFoodId;
+      const existing = (this.data.foods || []).find(item => item._id === editingId);
+      let foodId = editingId;
 
       if (editingId && this.data.editingFoodIsSystemSource) {
         const sourceFood = (this.data.foods || []).find(item => item._id === this.data.editingSourceSystemFoodId || item._id === editingId);
-        await FoodModel.createSystemFoodSnapshot(sourceFood, newFood, babyUid);
+        foodId = await FoodModel.createSystemFoodSnapshot(sourceFood, newFood, babyUid);
       } else if (editingId) {
         const { createdBy, babyUid: payloadBabyUid, ...updatePayload } = newFood;
         await FoodModel.updateFood(editingId, { ...updatePayload, expectedVersion: this.data.editingVersion }, babyUid);
       } else {
-        await FoodModel.createFood(newFood);
+        foodId = await FoodModel.createFood(newFood);
+      }
+
+      const previous = new Set([existing?.image, ...(existing?.images || [])]);
+      const fileIDs = (newFood.images || []).filter(id => id.startsWith('cloud://') && !previous.has(id));
+      if (fileIDs.length && foodId) {
+        Promise.resolve().then(async () => {
+          const response = await wx.cloud.callFunction({ name: 'confirmNutritionRecognition',
+            data: { action: 'syncFoodMedia', babyUid, foodId, fileIDs } });
+          if (!response?.result?.ok) console.warn('[food-media] 同步未完成');
+        }).catch(() => console.warn('[food-media] 同步未完成'));
       }
 
       try {

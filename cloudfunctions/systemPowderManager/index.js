@@ -1,4 +1,5 @@
 const cloud = require('wx-server-sdk');
+const { cloudStorageKey, registerMediaAssetBestEffort } = require('./lib/mediaSync');
 const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -116,7 +117,7 @@ async function findByPowderCode(powderCode) {
   return res.data && res.data.length > 0 ? res.data[0] : null;
 }
 
-async function savePowder(event = {}) {
+async function savePowder(event = {}, env) {
   const payload = normalizePowderPayload(event.powder || {});
   if (!payload.powderCode) {
     throw new Error('缺少奶粉编码 powderCode');
@@ -125,6 +126,11 @@ async function savePowder(event = {}) {
     throw new Error('缺少奶粉名称');
   }
 
+  const registerImage = () => {
+    if (/^powder_catalog_images\/[A-Za-z0-9_.-]+\.(?:jpe?g|png|gif|webp)$/i.test(cloudStorageKey(payload.image, env))) {
+      return registerMediaAssetBestEffort(db, { fileID: payload.image, env, bizType: 'powder_system', scope: 'public' });
+    }
+  };
   const targetId = String(event.id || '').trim();
   const codeOwner = await findByPowderCode(payload.powderCode);
 
@@ -133,7 +139,7 @@ async function savePowder(event = {}) {
       throw new Error(`奶粉编码 ${payload.powderCode} 已被「${codeOwner.name}」使用`);
     }
     await db.collection(POWDER_COLLECTION).doc(targetId).update({ data: payload });
-    const meta = await refreshMeta();
+    const [meta] = await Promise.all([refreshMeta(), registerImage()]);
     return { id: targetId, created: false, meta };
   }
 
@@ -144,7 +150,7 @@ async function savePowder(event = {}) {
   const addRes = await db.collection(POWDER_COLLECTION).add({
     data: { ...payload, createdAt: db.serverDate() }
   });
-  const meta = await refreshMeta();
+  const [meta] = await Promise.all([refreshMeta(), registerImage()]);
   return { id: addRes._id, created: true, meta };
 }
 
@@ -159,7 +165,7 @@ async function removePowder(event = {}) {
 }
 
 exports.main = async (event = {}) => {
-  const { OPENID } = cloud.getWXContext();
+  const { OPENID, ENV } = cloud.getWXContext();
   const action = event.action || 'list';
 
   if (!OPENID) {
@@ -178,7 +184,7 @@ exports.main = async (event = {}) => {
       return { ok: true, items, meta };
     }
     if (action === 'save') {
-      const result = await savePowder(event);
+      const result = await savePowder(event, ENV || process.env.TCB_ENV || process.env.SCF_NAMESPACE);
       return { ok: true, ...result };
     }
     if (action === 'remove') {

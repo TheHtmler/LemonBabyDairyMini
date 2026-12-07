@@ -550,7 +550,7 @@ Component({
       const patch = resultPatch(state);
       this.setData({ busy: true });
       try {
-        const images = await uploadFoodImages(retainedFoodPhotos(state), state.prepared.envId, state.foodImageUploads);
+        const images = await uploadFoodImages(retainedFoodPhotos(state), state.prepared.envId, state.foodImageUploads, { babyUid: state.babyUid });
         if (this._pending !== state || !this.isCurrentState(state)) return;
         Object.assign(patch, { images, image: images[0] || '' });
       } catch (error) {
@@ -751,7 +751,7 @@ Component({
         const decisions = buildRows(state).filter(row => !isBlank(row.value))
           .map(row => ({ path: row.path, source: row.source || 'manual', value: row.value }));
         if (state.mode !== 'powder_label') {
-          form.images = await uploadFoodImages(retainedFoodPhotos(state), state.prepared.envId, state.foodImageUploads);
+          form.images = await uploadFoodImages(retainedFoodPhotos(state), state.prepared.envId, state.foodImageUploads, { babyUid: state.babyUid });
           form.image = form.images[0] || '';
         }
         if (this._pending !== state || !this.isCurrentState(state)) return;

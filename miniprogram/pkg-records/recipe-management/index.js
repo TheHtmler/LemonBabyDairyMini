@@ -167,9 +167,19 @@ Page({
     await this.loadRecipes();
   },
 
-  onShow() {
+  async onShow() {
     this.consumeIngredientSelection();
     this.loadLibraryUpdateHint();
+    if (!this.hasLoadedPage || this._recipeRefreshing || this.data.loading) return;
+    const babyUid = getBabyUid();
+    if (!babyUid) return;
+    this._recipeRefreshing = true;
+    try {
+      const version = await RecipeModel.readCatalogVersion(babyUid);
+      if (!version || version !== this._recipeVersion || babyUid !== this._recipeBabyUid) {
+        if (babyUid === getBabyUid() && !this._unloaded) await this.loadRecipes({ silent: true, version });
+      }
+    } finally { this._recipeRefreshing = false; }
   },
 
   onUnload() { this._unloaded = true; },
@@ -226,8 +236,8 @@ Page({
     return this.foodCatalog;
   },
 
-  async loadRecipes() {
-    this.setData({ loading: true });
+  async loadRecipes({ silent = false, version } = {}) {
+    if (!silent) this.setData({ loading: true });
     const babyUid = getBabyUid();
     console.log('[recipe-management] loadRecipes start', { babyUid });
     if (!babyUid) {
@@ -246,7 +256,15 @@ Page({
       return;
     }
 
+    const checkedVersion = version === undefined ? await RecipeModel.readCatalogVersion(babyUid) : version;
     const result = await RecipeModel.listActiveByBaby(babyUid);
+    if (babyUid !== getBabyUid() || this._unloaded) return;
+    if (silent && (!result.success || result.fromCache)) return;
+    if (result.success && !result.fromCache) {
+      this._recipeVersion = checkedVersion;
+      this._recipeBabyUid = babyUid;
+    }
+    if (silent && this.data.mode !== 'list') return;
     console.log('[recipe-management] listActiveByBaby result', {
       success: result.success,
       message: result.message || '',
@@ -292,7 +310,7 @@ Page({
       recipeCount: recipes.length,
       loading: false
     }, () => this.applyRecipeSearch());
-    wx.setNavigationBarTitle({ title: '食谱管理' });
+    if (!silent) wx.setNavigationBarTitle({ title: '食谱管理' });
   },
 
   applyRecipeSearch(query = this.data.searchQuery) {

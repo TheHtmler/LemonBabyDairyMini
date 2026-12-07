@@ -1,3 +1,4 @@
+const { stableHash } = require('./nutritionHash');
 const { normalizeCloudServiceError } = require('./cloudServiceError');
 
 function invoke(name, options) {
@@ -67,13 +68,18 @@ async function uploadRecognitionImages(paths, prepared, isActive, onProgress = (
 }
 
 // 食物照片长期保留，不能引用识别草稿到期后会清理的图片。
-async function uploadFoodImages(paths, envId, uploaded = {}, { system = false } = {}) {
-  const prefix = system ? 'system_food_' : '';
+async function uploadFoodImages(paths, envId, uploaded = {}, { system = false, babyUid = '' } = {}) {
+  const scoped = !system && /^[A-Za-z0-9_-]{1,128}$/.test(babyUid);
   return Promise.all(paths.map(async path => {
     if (path.startsWith('cloud://')) return path;
     if (uploaded[path]) return uploaded[path];
     const extension = (path.match(/\.(jpg|jpeg|png|webp)$/i) || [null, 'jpg'])[1];
-    const result = await wx.cloud.uploadFile({ cloudPath: 'food_images/' + prefix + createRequestId() + '.' + extension,
+    const requestId = createRequestId();
+    // H5 和 App 用 32 位小写十六进制文件名校验宝宝私图。
+    const cloudPath = scoped
+      ? 'creator-media/' + babyUid + '/food/' + stableHash(requestId + ':' + path + ':' + Math.random()).slice(0, 32) + '.' + extension.toLowerCase()
+      : 'food_images/' + (system ? 'system_food_' : '') + requestId + '.' + extension;
+    const result = await wx.cloud.uploadFile({ cloudPath,
       filePath: path, config: { env: envId } });
     if (!result.fileID) throw new Error('食物图片保存失败，请重试');
     uploaded[path] = result.fileID;

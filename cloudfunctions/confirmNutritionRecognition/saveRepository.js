@@ -3,9 +3,33 @@ const { validateProteinComposition } = require('./lib/proteinComposition');
 const { fail, text, number } = require('./lib/core/contracts');
 const { getDocument, hash } = require('./lib/core/server');
 const { normalizeLegacyProfileSeed } = require('./lib/core/profile');
+const { cloudStorageKey, registerMediaAssetBestEffort, bumpBabyMediaRevisionBestEffort } = require('./lib/mediaSync');
 const { strongIdentityKey, candidateIdentity, duplicateLevel } = require('./lib/core/duplicates');
 
-async function saveFood(tx, session, event, patch, meta, now) {
+function foodPhotos(food = {}) {
+  return [...new Set([food.image, ...(Array.isArray(food.images) ? food.images : [])].filter(Boolean))];
+}
+
+async function syncSavedFoodMedia(db, env, food, previousPhotos) {
+  const babyUid = food.babyUid;
+  const images = foodPhotos(food);
+  const eligible = fileID => {
+    const key = cloudStorageKey(fileID, env);
+    const prefix = 'creator-media/' + babyUid + '/food/';
+    return (key.startsWith(prefix) && /^[a-f0-9]{32}\.(?:jpe?g|png|gif|webp|bmp|heic|heif)$/.test(key.slice(prefix.length))) ||
+      /^food_images\/nutrition_\d+_[a-z0-9]+\.(?:jpe?g|png|webp)$/i.test(key);
+  };
+  const additions = images.filter(fileID => !previousPhotos.includes(fileID) && eligible(fileID));
+  const orderChanged = [...images, ...previousPhotos].some(eligible) &&
+    (images.length !== previousPhotos.length || images.some((id, index) => id !== previousPhotos[index]));
+  if (!orderChanged) return;
+  await Promise.all([
+    bumpBabyMediaRevisionBestEffort(db, babyUid),
+    ...additions.map(fileID => registerMediaAssetBestEffort(db, { fileID, env, bizType: 'food_private', scope: 'family', babyUid }))
+  ]);
+}
+
+async function saveFood(tx, session, event, patch, meta, now, onSaved = () => {}) {
   const sourceId = session.sourceSystemFoodId || '';
   if ((event.sourceSystemFoodId || '') !== sourceId || (event.targetId || '') !== (session.targetFoodId || '') ||
       event.expectedVersion !== session.targetFoodVersion) fail('VERSION_CONFLICT', '确认对象与识别时不同，请重新核对');
@@ -70,6 +94,7 @@ async function saveFood(tx, session, event, patch, meta, now) {
   }
   delete data._id;
   await tx.collection('food_catalog').doc(id).set(data);
+  onSaved(data, foodPhotos(current || {}));
   return { targetType: 'food', itemId: id, finalValues: patch, version: data.version };
 }
 
@@ -116,4 +141,4 @@ async function savePowder(tx, session, event, patch, meta, now) {
   await tx.collection('milk_nutrition_profiles').doc(profileId).set(data);
   return { targetType: 'powder', itemId: id, finalValues: patch, version: data.version, profileId };
 }
-module.exports = { saveFood, savePowder };
+module.exports = { saveFood, savePowder, syncSavedFoodMedia };

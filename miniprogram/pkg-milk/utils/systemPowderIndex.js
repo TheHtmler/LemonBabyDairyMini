@@ -345,6 +345,7 @@ module.exports = {
   fuzzyIncludes,
   getLocalIndex,
   getLocalVersion,
+  getRemoteMeta,
   getSystemPowderIndex,
   groupSystemPowdersByCategory,
   hasLocalIndex,

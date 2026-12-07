@@ -2,17 +2,30 @@
 const { fail, text, identity, foodBasis } = require('./lib/core/contracts');
 const { buildConfirmedPatch } = require('./lib/core/selection');
 const { assertFoodRecognition, identityRequirement, makeIdentityConfirmation } = require('./lib/core/identitySafety');
-const { runtime, ownedSession, getDocument, transaction, readBabyFoodCatalog, publicFailure, SESSION_COLLECTION, hash } = require('./lib/core/server');
-const { saveFood, savePowder } = require('./saveRepository');
+const { runtime, assertAccess, ownedSession, getDocument, transaction, readBabyFoodCatalog, publicFailure, SESSION_COLLECTION, hash } = require('./lib/core/server');
+const { saveFood, savePowder, syncSavedFoodMedia } = require('./saveRepository');
 const { sortProfiles } = require('./lib/core/profile');
 const { searchText } = require('./lib/core/reference');
 const { findDuplicates } = require('./lib/core/duplicates');
 const { requestHash, beginConfirmation, markConfirmationFailed, getConfirmationStatus } = require('./confirmationRepository');
 
-function createConfirmationHandler({ db, context, now = Date.now }) {
+function createConfirmationHandler({ db, context, env, mediaDb = db, now = Date.now }) {
   return async (event = {}) => {
     let claimed;
+    let foodMedia;
     try {
+      if (event.action === 'syncFoodMedia') {
+        await assertAccess(db, context.OPENID, event.babyUid);
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(event.foodId || '')) fail('INVALID_INPUT', '食物ID无效');
+        const food = await getDocument(db, 'food_catalog', event.foodId);
+        if (!food || food.babyUid !== event.babyUid || food.isSystem || food.sourceType === 'system' || food.ownerType === 'system') {
+          fail('FORBIDDEN', '无权登记该食物图片');
+        }
+        const supplied = Array.isArray(event.fileIDs) ? event.fileIDs.slice(0, 3) : [];
+        const saved = [food.image, ...(Array.isArray(food.images) ? food.images : [])];
+        await syncSavedFoodMedia(mediaDb, env, { babyUid: food.babyUid, images: supplied.filter(id => saved.includes(id)) }, []);
+        return { ok: true };
+      }
       if (event.action === 'getStatus') return await getConfirmationStatus({ db, openid: context.OPENID, babyUid: event.babyUid, sessionId: event.sessionId, operationId: event.operationId, now: now() });
       if (event.action && event.action !== 'confirm') fail('INVALID_INPUT', '不支持的保存操作');
       const session = await ownedSession(db, context.OPENID, event.babyUid, event.sessionId, now());
@@ -93,6 +106,7 @@ function createConfirmationHandler({ db, context, now = Date.now }) {
       if (session.mode === 'powder_label') meta.mixRatioSource = ratioSource;
       claimed = await beginConfirmation({ db, sessionId: event.sessionId, operationId: event.operationId, payloadHash, now: now() });
       const result = await transaction(db, async tx => {
+        foodMedia = null;
         const latest = await getDocument(tx, SESSION_COLLECTION, event.sessionId);
         if (latest && latest.status === 'saved') {
           if (latest.operationId !== event.operationId || !latest.confirmation || latest.confirmation.requestHash !== payloadHash) fail('REQUEST_CONFLICT', '草稿已经被其他请求保存');
@@ -122,13 +136,17 @@ function createConfirmationHandler({ db, context, now = Date.now }) {
         }
         const saved = session.mode === 'powder_label' ?
           await savePowder(tx, { ...latest, sourcePowderDocumentId }, event, confirmed.patch, meta, timestamp) :
-          await saveFood(tx, latest, event, confirmed.patch, meta, timestamp);
+          await saveFood(tx, latest, event, confirmed.patch, meta, timestamp, (food, previousPhotos) => {
+            foodMedia = { food, previousPhotos };
+          });
         await tx.collection(SESSION_COLLECTION).doc(event.sessionId).update({
           status: 'saved', savedResult: saved, operationId: text(event.operationId, 100), version: latest.version + 1, savedAt: timestamp,
           confirmation: { ...latest.confirmation, state: 'saved', leaseUntil: 0 }
         });
         return saved;
       });
+      // 主事务提交之后再登记，集合缺失不能回滚旧客户端的保存。
+      if (foodMedia) await syncSavedFoodMedia(mediaDb, env, foodMedia.food, foodMedia.previousPhotos);
       return { ok: true, ...result };
     } catch (error) {
       // 网络/数据库异常可能发生于提交响应丢失时，不把未知结果写成确定失败。
@@ -140,7 +158,10 @@ function createConfirmationHandler({ db, context, now = Date.now }) {
   };
 }
 exports.main = async event => {
-  try { return await createConfirmationHandler(runtime())(event); }
+  try {
+    const services = runtime();
+    return await createConfirmationHandler({ ...services, mediaDb: services.cloud.database() })(event);
+  }
   catch (error) { return publicFailure(error, event && event.requestId); }
 };
 exports.createConfirmationHandler = createConfirmationHandler;

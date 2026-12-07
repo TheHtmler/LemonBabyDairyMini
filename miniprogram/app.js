@@ -2,6 +2,7 @@
 // 跨分包共享工具：主包显式引用，避免「主包未使用的 JS」质量检测误报
 require('./utils/nutritionTargetPreview');
 const feedback = require('./utils/feedback');
+const { invalidateCloudTempUrl } = require('./utils/cloudTempUrlCache');
 
 const ACCOUNT_LOGGED_OUT_KEY = 'account_logged_out';
 
@@ -47,6 +48,7 @@ App({
 
   onShow() {
     feedback.refreshUnreadSilently({ force: true });
+    this.refreshBabyMedia();
   },
   
   /**
@@ -359,8 +361,50 @@ App({
     return babyUid ? `baby_avatar_cache_${babyUid}` : '';
   },
 
+  async refreshBabyMedia() {
+    const { babyUid, openid, babyInfo } = this.globalData;
+    if (!babyUid || !openid || babyInfo?.babyUid !== babyUid) return null;
+    const current = () => this.globalData.babyUid === babyUid && this.globalData.openid === openid;
+    const existing = this._babyMediaRefresh;
+    if (existing?.babyUid === babyUid && existing.openid === openid) return existing.promise;
+
+    const unchanged = () => current() && (this.globalData.babyInfo?.avatarFileId || '') === (babyInfo.avatarFileId || '');
+    const promise = (async () => {
+      try {
+        const { data } = await wx.cloud.database({ env: this.globalData.cloudEnvId }).collection('baby_info')
+          .where({ babyUid }).field({ babyUid: true, avatarFileId: true, avatarUrl: true, mediaRevision: true, updatedAt: true })
+          .limit(1).get();
+        const remote = data?.[0];
+        if (!remote || !unchanged()) return null;
+        const fileId = remote.avatarFileId || '';
+        const legacyUrl = remote.avatarUrl || this.getDefaultBabyAvatarUrl();
+        const changed = fileId !== (babyInfo.avatarFileId || '') || (!fileId && legacyUrl !== babyInfo.avatarUrl);
+        const mediaRevision = Number(remote.mediaRevision) || 0;
+        const cached = fileId && wx.getStorageSync(this.getAvatarCacheKey(babyUid));
+        const needsUrl = changed || (fileId && (cached?.fileId !== fileId || !cached.url || !(cached.expiresAt > Date.now())));
+        if (!needsUrl && mediaRevision === (Number(babyInfo.mediaRevision) || 0)
+            && String(remote.updatedAt || '') === String(babyInfo.updatedAt || '')) return this.globalData.babyInfo;
+        const avatarUrl = needsUrl
+          ? await this.resolveBabyAvatarUrl(remote, { isCurrent: unchanged })
+          : this.globalData.babyInfo.avatarUrl;
+        if (!unchanged()) return null;
+        const next = { ...this.globalData.babyInfo, avatarFileId: fileId, avatarUrl, mediaRevision, updatedAt: remote.updatedAt || null };
+        this.globalData.babyInfo = next;
+        wx.setStorageSync('baby_info', next);
+        return next;
+      } catch (_) {
+        return current() ? this.globalData.babyInfo : null;
+      }
+    })();
+    this._babyMediaRefresh = { babyUid, openid, promise };
+    try { return await promise; }
+    finally {
+      if (this._babyMediaRefresh?.promise === promise) this._babyMediaRefresh = null;
+    }
+  },
+
   async resolveBabyAvatarUrl(babyInfo, options = {}) {
-    const { forceRefresh = false } = options;
+    const { forceRefresh = false, isCurrent = () => true } = options;
     const babyUid = babyInfo?.babyUid || this.globalData.babyUid || wx.getStorageSync('baby_uid');
     const fileId = babyInfo?.avatarFileId || '';
     const cacheKey = this.getAvatarCacheKey(babyUid);
@@ -377,6 +421,11 @@ App({
       return cached.url;
     }
 
+    if (cached && cached.fileId !== fileId && isCurrent()) {
+      wx.removeStorageSync(cacheKey);
+      invalidateCloudTempUrl(cached.fileId);
+    }
+
     if (!babyUid || !fileId) {
       return babyInfo?.avatarUrl || this.getDefaultBabyAvatarUrl();
     }
@@ -388,7 +437,7 @@ App({
       });
       const url = fileList?.[0]?.tempFileURL;
       if (url) {
-        wx.setStorageSync(cacheKey, {
+        if (isCurrent()) wx.setStorageSync(cacheKey, {
           fileId,
           url,
           expiresAt: now + 6 * 24 * 60 * 60 * 1000

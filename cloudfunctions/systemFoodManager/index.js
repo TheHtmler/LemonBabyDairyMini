@@ -1,6 +1,7 @@
 const { createHash, randomBytes } = require('crypto');
 const cloud = require('wx-server-sdk');
 const { invalidInput, readText, toItem, normalizeDraft, buildFoodPatch } = require('./food');
+const { cloudStorageKey, registerMediaAssetBestEffort } = require('./lib/mediaSync');
 const { hasAdminPermission } = require('./lib/adminAccess');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -296,7 +297,14 @@ exports.main = async (event = {}) => {
       case 'listCategories': return { ok: true, ...await listCategories() };
       case 'addCategory': return { ok: true, ...await addCategory(event, OPENID) };
       case 'get': return { ok: true, ...await getFood(event) };
-      case 'save': return { ok: true, ...await saveFood(event, OPENID, env) };
+      case 'save': {
+        const saved = await saveFood(event, OPENID, env);
+        const images = Array.isArray(event.food?.images) ? event.food.images : [];
+        await Promise.all([...new Set(images.map(fileID => fileID.trim()))]
+          .filter(fileID => /^food_images\/system_food_[A-Za-z0-9_.-]+\.(?:jpe?g|png|gif|webp)$/i.test(cloudStorageKey(fileID, env)))
+          .map(fileID => registerMediaAssetBestEffort(db, { fileID, env, bizType: 'food_system', scope: 'public' })));
+        return { ok: true, ...saved };
+      }
       case 'setStatus': return { ok: true, ...await setStatus(event, OPENID) };
       default: return { ok: false, code: 'UNKNOWN_ACTION', message: '不支持的操作' };
     }

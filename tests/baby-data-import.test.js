@@ -26,6 +26,7 @@ function installWxMock(seed = {}) {
     or: (...conditions) => ({ $or: conditions.flat() }),
     exists: (value) => ({ $exists: value }),
     addToSet: (value) => ({ $addToSet: value }),
+    set: (value) => ({ $set: value }),
     remove: () => ({ $remove: true })
   };
 
@@ -67,6 +68,10 @@ function installWxMock(seed = {}) {
           if (!list.includes(item)) list.push(item);
         });
         doc[key] = list;
+        return;
+      }
+      if (value && Object.prototype.hasOwnProperty.call(value, '$set')) {
+        doc[key] = value.$set;
         return;
       }
       if (value && Object.prototype.hasOwnProperty.call(value, '$remove')) {
@@ -570,4 +575,43 @@ test('recipe and foodCategory models live in the main package', () => {
   assert.ok(fs.existsSync(path.join(root, 'models/foodCategory.js')), 'models/foodCategory.js 应在主包');
   assert.ok(!fs.existsSync(path.join(root, 'pkg-records/models/recipe.js')), '分包内不应再有 recipe.js');
   assert.ok(!fs.existsSync(path.join(root, 'pkg-milk/models/foodCategory.js')), '分包内不应再有 foodCategory.js');
+});
+
+test('跨宝宝导入过滤旧私图、新私图和食谱私有封面，保留公共食物图和插画编码', async () => {
+  const previous = 'cloud://env/food_images/nutrition_1_photo.jpg';
+  const current = 'cloud://env/creator-media/source/food/0123456789abcdef0123456789abcdef.jpg';
+  const publicImage = 'cloud://env/food_images/system_food_product.jpg';
+  const mock = installWxMock({
+    food_catalog: [{ _id: 'source-food', babyUid: 'source', name: '食物照片', category: '食品',
+      image: previous, images: [previous, current, publicImage], illustrationKey: 'apple', sourceFoodCode: '123' }],
+    recipe_catalog: [
+      { _id: 'source-recipe', babyUid: 'source', name: '食谱照片', status: 'active',
+        coverImageFileId: 'cloud://env/recipe_covers/source/openid/cover.jpg',
+        ingredients: [{ foodId: 'source-food', foodName: '食物照片', unit: 'g', foodSnapshot: { name: '食物照片' } }], yieldWeightG: 100 },
+      { _id: 'source-public', babyUid: 'source', name: '公共封面', status: 'active',
+        coverImageFileId: 'cloud://env/recipe_wall_covers/public.jpg',
+        ingredients: [{ foodId: 'source-food', foodName: '食物照片', unit: 'g', foodSnapshot: { name: '食物照片' } }], yieldWeightG: 100 }
+    ]
+  });
+  try {
+    const { importBabyData } = loadImportModule(mock);
+    const types = { foods: true, recipes: true, categories: false, powders: false };
+    await importBabyData('source', 'target', types);
+    const food = mock.stores.food_catalog.find(row => row.babyUid === 'target');
+    assert.equal(food.image, publicImage);
+    assert.deepEqual(food.images, [publicImage]);
+    assert.equal(food.illustrationKey, 'apple');
+    assert.equal(food.sourceFoodCode, '123');
+    const recipe = mock.stores.recipe_catalog.find(row => row.babyUid === 'target' && row.name === '食谱照片');
+    assert.equal(recipe.coverImageFileId, '');
+    assert.equal(mock.stores.recipe_catalog.find(row => row.babyUid === 'target' && row.name === '公共封面').coverImageFileId,
+      'cloud://env/recipe_wall_covers/public.jpg');
+    const sourceFood = mock.stores.food_catalog.find(row => row.babyUid === 'source');
+    sourceFood.image = current;
+    sourceFood.images = [current, previous];
+    await importBabyData('source', 'target', types, { conflictStrategy: 'overwrite' });
+    assert.equal(food.image, publicImage);
+    assert.deepEqual(food.images, [publicImage]);
+    assert.deepEqual(sourceFood.images, [current, previous]);
+  } finally { mock.restore(); }
 });
